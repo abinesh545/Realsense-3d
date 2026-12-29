@@ -75,8 +75,25 @@ public sealed class DepthAnythingTests
         return tmin > 0 ? tmin : -1;
     }
 
-    /// <summary>Simulated relative Depth Anything output: disparity = 4.2 / z − 0.9 (unknown scale and shift).</summary>
+    /// <summary>
+    /// Simulated Depth Anything 3 output: relative depth d = 0.37·z + 0.05 (unknown scale, small shift; larger = farther).
+    /// </summary>
     private static DepthAnythingPrediction FakeDepthAnything(float[] depth, float relativeWarp = 0f)
+    {
+        var intr = Intr();
+        var v = new float[depth.Length];
+        for (int i = 0; i < v.Length; i++)
+        {
+            int y = i / intr.Width;
+            float z = depth[i] > 0 ? depth[i] : 5f;
+            float warp = 1f + (relativeWarp * ((float)y / intr.Height - 0.5f)); // gentle non-affine error
+            v[i] = (0.37f * z * warp) + 0.05f;
+        }
+        return new DepthAnythingPrediction(v, intr.Width, intr.Height, DepthAnythingOutputKind.RelativeDepth, 0, 504, 504);
+    }
+
+    /// <summary>Simulated legacy V2 output: disparity = 4.2 / z − 0.9 (unknown scale and shift).</summary>
+    private static DepthAnythingPrediction FakeDepthAnythingV2(float[] depth, float relativeWarp = 0f)
     {
         var intr = Intr();
         var v = new float[depth.Length];
@@ -189,10 +206,41 @@ public sealed class DepthAnythingTests
     }
 
     [Fact]
+    public void LegacyV2Disparity_StillAlignsFromFloorGeometry()
+    {
+        var (truth, obj, c2w) = RenderTruth(Cam1);
+        var a = DepthAnythingMetricAligner.Align(FakeDepthAnythingV2(truth), Intr(), c2w, realSenseDepth: null, DepthAnchorMode.FloorGeometry);
+        Assert.True(a.Ok, a.Failure);
+        double worst = 0;
+        for (int i = 0; i < truth.Length; i++)
+            if (obj[i]) worst = Math.Max(worst, Math.Abs(a.MetricDepth[i] - truth[i]) / truth[i]);
+        Assert.True(worst < 0.01, $"worst relative error {worst:P2}");
+    }
+
+    [Fact]
+    public void Da3RelativeDepth_AlignsToRealSense()
+    {
+        var (truth, obj, c2w) = RenderTruth(Cam1);
+        var a = DepthAnythingMetricAligner.Align(FakeDepthAnything(truth), Intr(), c2w, truth, DepthAnchorMode.RealSense);
+        _out.WriteLine(a.Description + $" | a {a.A:F4} b {a.B:F4} | median err {a.MedianAbsErrorMm:F2} mm");
+        Assert.True(a.Ok, a.Failure);
+        Assert.InRange(a.A, 2.6, 2.8);       // 1 / 0.37
+        Assert.True(a.MedianAbsErrorMm < 1.0);
+    }
+
+    [Theory]
+    [InlineData("models/depth_anything_v3_small.onnx", DepthAnythingOutputKind.RelativeDepth)]
+    [InlineData("models/da3_small.onnx", DepthAnythingOutputKind.RelativeDepth)]
+    [InlineData("models/da3metric_large.onnx", DepthAnythingOutputKind.MetricDepth)]
+    [InlineData("models/depth_anything_v2_small.onnx", DepthAnythingOutputKind.RelativeDisparity)]
+    public void Estimator_GuessesOutputKindFromFileName(string path, DepthAnythingOutputKind expected) =>
+        Assert.Equal(expected, DepthAnythingEstimator.GuessKindFromName(path));
+
+    [Fact]
     public void Estimator_RunsBundledModel_WhenPresent()
     {
         string? model = FindModel();
-        if (model is null) { _out.WriteLine("models/depth_anything_v2_small.onnx not present: skipped."); return; }
+        if (model is null) { _out.WriteLine("models/depth_anything_v3_small.onnx not present: skipped."); return; }
         using var est = new DepthAnythingEstimator(model, targetShortSide: 266);
         int w = 160, h = 120;
         var color = new byte[w * h * 3];
@@ -217,6 +265,12 @@ public sealed class DepthAnythingTests
         Assert.Equal(w * h, p.Values.Length);
         Assert.All(p.Values, v => Assert.True(float.IsFinite(v)));
         Assert.True(p.Values.Max() - p.Values.Min() > 1e-3f);
+        Assert.Equal(DepthAnythingOutputKind.RelativeDepth, est.Kind);
+        Assert.True(est.IsDepthAnything3);
+        Assert.NotNull(p.Confidence);
+        Assert.Equal(w * h, p.Confidence!.Length);
+        // DA3 predicts (relative) depth, which is always positive — unlike V2's shifted disparity.
+        Assert.All(p.Values, v => Assert.True(v > 0));
     }
 
     private static string? FindModel()
@@ -224,7 +278,7 @@ public sealed class DepthAnythingTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var f = Path.Combine(dir.FullName, "models", "depth_anything_v2_small.onnx");
+            var f = Path.Combine(dir.FullName, "models", "depth_anything_v3_small.onnx");
             if (File.Exists(f)) return f;
             dir = dir.Parent;
         }

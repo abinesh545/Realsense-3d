@@ -25,7 +25,7 @@ public sealed record AnchorOption(DepthAnchorMode Mode, string Label)
     public override string ToString() => Label;
 }
 
-/// <summary>Section 2 — Depth Anything V2 only (both cameras).</summary>
+/// <summary>Section 2 — Depth Anything V3 only (both cameras).</summary>
 public sealed class DepthAnythingSectionViewModel(
     ICameraManager cameras, IActiveCalibrationService calibration, IActiveMeasurementService activeMeasurement,
     ISettingsService settings, DepthAnythingMeasurementService service, Action<string> navigate, IMeasurementRegionService? region = null)
@@ -89,7 +89,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
     public bool IsCollaborative { get; }
     public bool IsDepthAnythingOnly => !IsCollaborative;
     public string SectionTag => IsCollaborative ? "SECTION 3" : "SECTION 2";
-    public string Title => IsCollaborative ? "Depth Anything + RealSense" : "Depth Anything V2";
+    public string Title => IsCollaborative ? "Depth Anything + RealSense" : "Depth Anything V3";
 
     public string Subtitle => IsCollaborative
         ? "Collaborative: RealSense supplies the metric depth, Depth Anything supplies the edges and fills the holes — per pixel, then per dimension."
@@ -97,7 +97,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
 
     public string DepthImageTitle => IsCollaborative
         ? "FUSION SOURCE MAP  •  blue RealSense  •  orange edge re-cut by DA  •  green hole filled by DA  •  magenta DA edges"
-        : "DEPTH ANYTHING V2 DEPTH (METRIC)  •  red near → blue far";
+        : "DEPTH ANYTHING V3 DEPTH (METRIC)  •  red near → blue far";
 
     private string IntroText => IsCollaborative
         ? "Place the object where both cameras see it and click MEASURE. RealSense-only, Depth Anything-only and the fused result are computed from the same capture."
@@ -324,8 +324,8 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         // Same operator crop box as Measurement Studio's dual-camera method (edited in the 3D Viewer).
         var region = _regionService?.Region is { Enabled: true } rg ? rg : null;
         StatusMessage = IsCollaborative
-            ? $"Running Depth Anything V2 on {captures.Count} camera(s), fusing it with RealSense per pixel, then measuring RealSense-only, Depth Anything-only and fused…"
-            : $"Running Depth Anything V2 on {captures.Count} camera(s), scaling to metres and fusing the cameras…";
+            ? $"Running Depth Anything V3 on {captures.Count} camera(s), fusing it with RealSense per pixel, then measuring RealSense-only, Depth Anything-only and fused…"
+            : $"Running Depth Anything V3 on {captures.Count} camera(s), scaling to metres and fusing the cameras…";
 
         if (IsCollaborative)
         {
@@ -356,7 +356,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         DepthImage = ToBitmap(o.DepthImage);
 
         _shown = (r.LengthMm, r.WidthMm, r.HeightMm, f?.BoxVolumeLitres ?? r.BoundingBoxVolumeLitres, f?.EnvelopeVolumeLitres ?? double.NaN, f?.OccupiedVolumeLitres ?? double.NaN, r.MainBody);
-        LengthSource = WidthSource = HeightSource = "Depth Anything V2";
+        LengthSource = WidthSource = HeightSource = "Depth Anything V3";
         IsResultValid = r.IsValid;
 
         CameraReports.Clear();
@@ -369,7 +369,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         }
 
         _rows.Clear();
-        _rows.Add(Row("Depth Anything V2", r, f, isFinal: true));
+        _rows.Add(Row("Depth Anything V3", r, f, isFinal: true));
         _rows.Add(reference is not null ? Row("RealSense (reference)", reference.Result, reference.Summary, isFinal: false) : Missing("RealSense (reference)"));
 
         Findings.Clear();

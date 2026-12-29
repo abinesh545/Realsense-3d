@@ -1,7 +1,7 @@
 <UserControl x:Class="DimensioningStudio.App.Views.DepthAnythingSectionView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Shared by Section 2 (Depth Anything V2) and Section 3 (Depth Anything + RealSense). -->
+    <!-- Shared by Section 2 (Depth Anything V3) and Section 3 (Depth Anything + RealSense). -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

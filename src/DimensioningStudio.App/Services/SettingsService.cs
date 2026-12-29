@@ -54,7 +54,12 @@ public sealed class SettingsService : ISettingsService
             if (File.Exists(_settingsPath))
             {
                 string json = File.ReadAllText(_settingsPath);
-                return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                // Settings saved before the Depth Anything 3 upgrade still point at the bundled V2 model: move them
+                // to the bundled DA3 model. A custom (non-default) path is left alone.
+                if (string.Equals(loaded.DepthAnythingModelPath?.Replace('\\', '/'), AppSettings.LegacyDepthAnythingV2ModelPath, StringComparison.OrdinalIgnoreCase))
+                    loaded.DepthAnythingModelPath = AppSettings.DefaultDepthAnythingModelPath;
+                return loaded;
             }
         }
         catch

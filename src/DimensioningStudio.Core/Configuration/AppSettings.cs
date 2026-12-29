@@ -50,10 +50,14 @@ public sealed class AppSettings
     public string SegmentationModelPath { get; set; } = "models/u2netp.onnx";
 
     /// <summary>
-    /// Depth Anything V2 ONNX model used by the "Depth Anything" and "Depth Anything + RealSense" sections
-    /// (absolute, or relative to the application directory / %LocalAppData%\DimensioningStudio).
+    /// Depth Anything 3 ONNX model used by the "Depth Anything" and "Depth Anything + RealSense" sections
+    /// (absolute, or relative to the application directory / %LocalAppData%\DimensioningStudio). The DA3 export keeps
+    /// its weights in <c>.onnx_data*</c> files that must sit next to the .onnx file.
     /// </summary>
-    public string DepthAnythingModelPath { get; set; } = "models/depth_anything_v2_small.onnx";
+    public string DepthAnythingModelPath { get; set; } = DefaultDepthAnythingModelPath;
+
+    public const string DefaultDepthAnythingModelPath = "models/depth_anything_v3_small.onnx";
+    public const string LegacyDepthAnythingV2ModelPath = "models/depth_anything_v2_small.onnx";
 
     /// <summary>
     /// Per-camera identity and settings, keyed by RealSense serial. List order is the camera's slot number

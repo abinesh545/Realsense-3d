@@ -120,7 +120,7 @@
                         <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Measurement Studio"
                                      IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=MeasurementStudio, Mode=OneWay}"
                                      Command="{Binding NavigateCommand}" CommandParameter="MeasurementStudio" />
-                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Depth Anything V2"
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Depth Anything V3"
                                      IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=DepthAnything, Mode=OneWay}"
                                      Command="{Binding NavigateCommand}" CommandParameter="DepthAnything" />
                         <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="DA + RealSense Fusion"

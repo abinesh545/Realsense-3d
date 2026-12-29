@@ -945,7 +945,7 @@ public partial class App : Application
             sp.GetRequiredService<CaptureMeasurementService>(),
             page => sp.GetRequiredService<MainViewModel>().Navigate(page),
             sp.GetRequiredService<IMeasurementRegionService>()));
-        // Depth Anything V2 sections (section 2: DA only, section 3: DA + RealSense).
+        // Depth Anything V3 (DA3) sections (section 2: DA only, section 3: DA + RealSense).
         services.AddSingleton(_ => new DepthAnythingMeasurementService(settingsService.Current.DepthAnythingModelPath));
         services.AddSingleton(sp => new DepthAnythingSectionViewModel(
             sp.GetRequiredService<ICameraManager>(),

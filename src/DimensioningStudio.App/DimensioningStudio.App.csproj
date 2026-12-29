@@ -27,8 +27,9 @@
   <ItemGroup>
     <!-- Phase 6 AI saliency model (U²-Net portable, Apache-2.0). See models/README.md. -->
     <None Include="..\..\models\u2netp.onnx" Link="models\u2netp.onnx" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Depth Anything V2 Small (Apache-2.0), used by the Depth Anything sections. See models/README.md. -->
-    <None Include="..\..\models\depth_anything_v2_small.onnx" Link="models\depth_anything_v2_small.onnx"
-          CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\models\depth_anything_v2_small.onnx')" />
+    <!-- Depth Anything 3 Small (DA3-SMALL, Apache-2.0), used by the Depth Anything sections. The graph and its
+         external weight files (.onnx_data*) must be copied together. See models/README.md. -->
+    <None Include="..\..\models\depth_anything_v3_small.onnx*" Link="models\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

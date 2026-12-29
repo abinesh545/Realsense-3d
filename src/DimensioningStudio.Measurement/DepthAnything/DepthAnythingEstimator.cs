@@ -8,11 +8,17 @@ namespace DimensioningStudio.Measurement.DepthAnything;
 /// <summary>What the network's output means.</summary>
 public enum DepthAnythingOutputKind
 {
-    /// <summary>Depth Anything V2 relative models: affine-invariant inverse depth (larger = closer).</summary>
+    /// <summary>Legacy Depth Anything V2 relative models: affine-invariant inverse depth (larger = closer).</summary>
     RelativeDisparity,
 
-    /// <summary>Depth Anything V2 metric fine-tunes (hypersim / vkitti): depth in metres (still re-aligned).</summary>
-    MetricDepth
+    /// <summary>Metric models (DA3METRIC, V2 hypersim / vkitti fine-tunes): depth in metres (still re-aligned).</summary>
+    MetricDepth,
+
+    /// <summary>
+    /// Depth Anything 3 (DA3-SMALL / DA3-BASE / DA3MONO): depth up to an unknown scale (larger = farther). Fitted as
+    /// z = a·d + b against the anchors, exactly like metric depth.
+    /// </summary>
+    RelativeDepth
 }
 
 /// <summary>Raw network output resampled onto the camera's depth grid (aligned to colour).</summary>
@@ -23,14 +29,19 @@ public sealed record DepthAnythingPrediction(
     DepthAnythingOutputKind Kind,
     double InferenceMs,
     int InputWidth,
-    int InputHeight);
+    int InputHeight,
+    float[]? Confidence = null);
 
 /// <summary>
-/// Monocular depth estimation with Depth Anything V2 exported to ONNX (default: the Apache-2.0 "Small" model,
-/// <c>models/depth_anything_v2_small.onnx</c>). Runs on the ONNX Runtime CPU provider that the app already ships for
-/// U²-Net. The network sees only the colour image: it produces dense, hole-free depth whose discontinuities follow
-/// the image edges, but up to an unknown scale and shift — <see cref="DepthAnythingMetricAligner"/> turns it into
-/// metres.
+/// Monocular depth estimation with Depth Anything 3 exported to ONNX (default: the Apache-2.0 DA3-SMALL model,
+/// <c>models/depth_anything_v3_small.onnx</c> + its external weight files). Runs on the ONNX Runtime CPU provider that
+/// the app already ships for U²-Net. The network sees only the colour image: it produces dense, hole-free depth whose
+/// discontinuities follow the image edges, but up to an unknown scale — <see cref="DepthAnythingMetricAligner"/> turns
+/// it into metres.
+/// <para>DA3 graphs take a 5-D input <c>pixel_values [batch, views, 3, H, W]</c> (one view here) and return
+/// <c>predicted_depth</c> (depth, larger = farther) and <c>confidence</c> <c>[batch, views, H, W]</c>, plus camera
+/// extrinsics/intrinsics that the app does not need (RealSense intrinsics and ArUco poses are exact). Legacy V2
+/// graphs (4-D input, inverse-depth output) are still accepted.</para>
 /// </summary>
 public sealed class DepthAnythingEstimator : IDisposable
 {
@@ -41,29 +52,55 @@ public sealed class DepthAnythingEstimator : IDisposable
     private readonly object _lock = new();
     private InferenceSession? _session;
     private string? _inputName;
+    private string? _depthOutputName;
+    private string? _confidenceOutputName;
+    private int _inputRank = 4;
     private int _fixedInputW, _fixedInputH;
     private string? _initError;
     private bool _disposed;
 
-    public DepthAnythingEstimator(string modelPath, int targetShortSide = 518, DepthAnythingOutputKind? kind = null)
+    /// <param name="targetShortSide">Network input short side; DA3's default processing resolution is 504 px (36 patches).</param>
+    /// <param name="kind">Output meaning; detected from the graph (5-D input ⇒ DA3) and the file name when null.</param>
+    public DepthAnythingEstimator(string modelPath, int targetShortSide = 504, DepthAnythingOutputKind? kind = null)
     {
         ModelPath = modelPath;
         TargetShortSide = Math.Max(PatchSize * 8, targetShortSide);
-        Kind = kind ?? (Path.GetFileName(modelPath).Contains("metric", StringComparison.OrdinalIgnoreCase)
-            ? DepthAnythingOutputKind.MetricDepth
-            : DepthAnythingOutputKind.RelativeDisparity);
+        _explicitKind = kind;
+        Kind = kind ?? GuessKindFromName(modelPath);
     }
+
+    private readonly DepthAnythingOutputKind? _explicitKind;
 
     public string ModelPath { get; }
     public int TargetShortSide { get; }
-    public DepthAnythingOutputKind Kind { get; }
+    public DepthAnythingOutputKind Kind { get; private set; }
+
+    /// <summary>True once the loaded graph is a Depth Anything 3 graph (5-D multi-view input).</summary>
+    public bool IsDepthAnything3 => _inputRank == 5 || Kind == DepthAnythingOutputKind.RelativeDepth;
+
+    private string VersionLabel => IsDepthAnything3 ? "Depth Anything V3" : "Depth Anything V2 (legacy)";
+
+    public static DepthAnythingOutputKind GuessKindFromName(string modelPath)
+    {
+        string name = Path.GetFileName(modelPath);
+        if (name.Contains("metric", StringComparison.OrdinalIgnoreCase)) return DepthAnythingOutputKind.MetricDepth;
+        if (name.Contains("v2", StringComparison.OrdinalIgnoreCase)) return DepthAnythingOutputKind.RelativeDisparity;
+        return DepthAnythingOutputKind.RelativeDepth; // DA3 is the default family
+    }
     public bool IsAvailable => !_disposed && File.Exists(ModelPath) && _initError is null;
 
     public string StatusMessage =>
         !File.Exists(ModelPath) ? $"Depth Anything model not found: {ModelPath}" :
         _initError is not null ? $"Depth Anything model failed to load: {_initError}" :
-        _session is null ? $"Depth Anything V2 found: {Path.GetFileName(ModelPath)} (loads on first use)." :
-        $"Depth Anything V2 ready: {Path.GetFileName(ModelPath)} ({(Kind == DepthAnythingOutputKind.MetricDepth ? "metric" : "relative")} output, ONNX Runtime CPU).";
+        _session is null ? $"{VersionLabel} found: {Path.GetFileName(ModelPath)} (loads on first use)." :
+        $"{VersionLabel} ready: {Path.GetFileName(ModelPath)} ({KindLabel} output, ONNX Runtime CPU).";
+
+    private string KindLabel => Kind switch
+    {
+        DepthAnythingOutputKind.MetricDepth => "metric depth",
+        DepthAnythingOutputKind.RelativeDepth => "relative depth",
+        _ => "relative inverse depth"
+    };
 
     /// <summary>Runs the network on <paramref name="frame"/>'s colour image and resamples the output onto its depth grid.</summary>
     public DepthAnythingPrediction Predict(CapturedFrameSet frame)
@@ -74,26 +111,34 @@ public sealed class DepthAnythingEstimator : IDisposable
         EnsureSession();
 
         var (inW, inH) = InputSize(frame.ColorWidth, frame.ColorHeight);
-        var input = BuildInput(frame, inW, inH);
+        var input = BuildInput(frame, inW, inH, _inputRank);
         var sw = Stopwatch.StartNew();
         float[] raw;
-        int outW, outH;
+        float[]? rawConf = null;
+        int outW, outH, confW = 0, confH = 0;
         lock (_lock)
         {
-            using var results = _session!.Run([NamedOnnxValue.CreateFromTensor(_inputName!, input)]);
-            var tensor = results.First().AsTensor<float>();
-            var dims = tensor.Dimensions.ToArray();
-            if (dims.Length < 2) throw new InvalidOperationException("Unexpected Depth Anything output shape.");
-            outH = dims[^2];
-            outW = dims[^1];
-            raw = tensor.ToArray();
+            var wanted = _confidenceOutputName is null ? new[] { _depthOutputName! } : new[] { _depthOutputName!, _confidenceOutputName };
+            using var results = _session!.Run([NamedOnnxValue.CreateFromTensor(_inputName!, input)], wanted);
+            var depthTensor = results.First(r => r.Name == _depthOutputName).AsTensor<float>();
+            (raw, outW, outH) = LastTwoDims(depthTensor);
+            var conf = results.FirstOrDefault(r => r.Name == _confidenceOutputName);
+            if (conf is not null) (rawConf, confW, confH) = LastTwoDims(conf.AsTensor<float>());
         }
         sw.Stop();
 
         int w = frame.DepthWidth > 0 ? frame.DepthWidth : frame.ColorWidth;
         int h = frame.DepthHeight > 0 ? frame.DepthHeight : frame.ColorHeight;
         var values = Resize(raw, outW, outH, w, h);
-        return new DepthAnythingPrediction(values, w, h, Kind, sw.Elapsed.TotalMilliseconds, inW, inH);
+        var confidence = rawConf is null ? null : Resize(rawConf, confW, confH, w, h);
+        return new DepthAnythingPrediction(values, w, h, Kind, sw.Elapsed.TotalMilliseconds, inW, inH, confidence);
+    }
+
+    private static (float[] Values, int W, int H) LastTwoDims(Tensor<float> t)
+    {
+        var dims = t.Dimensions.ToArray();
+        if (dims.Length < 2) throw new InvalidOperationException("Unexpected Depth Anything output shape.");
+        return (t.ToArray(), dims[^1], dims[^2]);
     }
 
     private (int W, int H) InputSize(int srcW, int srcH)
@@ -120,15 +165,30 @@ public sealed class DepthAnythingEstimator : IDisposable
                     GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
                     IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount - 1, 1, 8)
                 };
+                // DA3 exports keep their weights in external files next to the .onnx; ORT resolves them relative
+                // to the model's folder, so the model is always loaded by path.
                 _session = new InferenceSession(ModelPath, options);
                 var input = _session.InputMetadata.First();
                 _inputName = input.Key;
                 var dims = input.Value.Dimensions;
-                if (dims.Length == 4 && dims[2] > 0 && dims[3] > 0)
+                _inputRank = dims.Length;
+                if (_inputRank is not (4 or 5))
+                    throw new InvalidOperationException($"Unsupported Depth Anything input rank {_inputRank} (expected [1,3,H,W] or [1,N,3,H,W]).");
+                if (dims[^2] > 0 && dims[^1] > 0)
                 {
-                    _fixedInputH = dims[2];
-                    _fixedInputW = dims[3];
+                    _fixedInputH = dims[^2];
+                    _fixedInputW = dims[^1];
                 }
+
+                var outputs = _session.OutputMetadata.Keys.ToList();
+                _depthOutputName = outputs.FirstOrDefault(n => n.Equals("predicted_depth", StringComparison.OrdinalIgnoreCase))
+                                   ?? outputs.FirstOrDefault(n => n.Contains("depth", StringComparison.OrdinalIgnoreCase))
+                                   ?? outputs[0];
+                _confidenceOutputName = outputs.FirstOrDefault(n => n.Contains("conf", StringComparison.OrdinalIgnoreCase));
+
+                // A 5-D (multi-view) input is the DA3 signature: its depth head outputs depth, not inverse depth.
+                if (_explicitKind is null && _inputRank == 5 && Kind == DepthAnythingOutputKind.RelativeDisparity)
+                    Kind = DepthAnythingOutputKind.RelativeDepth;
             }
             catch (Exception ex)
             {
@@ -140,9 +200,10 @@ public sealed class DepthAnythingEstimator : IDisposable
         }
     }
 
-    private static DenseTensor<float> BuildInput(CapturedFrameSet frame, int inW, int inH)
+    private static DenseTensor<float> BuildInput(CapturedFrameSet frame, int inW, int inH, int rank)
     {
-        var tensor = new DenseTensor<float>([1, 3, inH, inW]);
+        // DA3: [batch, views, 3, H, W] with a single view; V2: [batch, 3, H, W]. Same memory layout either way.
+        var tensor = rank == 5 ? new DenseTensor<float>([1, 1, 3, inH, inW]) : new DenseTensor<float>([1, 3, inH, inW]);
         var buf = tensor.Buffer.Span;
         int srcW = frame.ColorWidth, srcH = frame.ColorHeight, stride = frame.ColorStride;
         var color = frame.ColorData;

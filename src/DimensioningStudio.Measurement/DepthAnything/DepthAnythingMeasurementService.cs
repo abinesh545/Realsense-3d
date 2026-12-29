@@ -55,7 +55,7 @@ public sealed class DepthAnythingMeasurementService : IDisposable
     public bool IsAvailable => _estimator is { IsAvailable: true };
 
     public string StatusText => _estimator?.StatusMessage
-        ?? $"Depth Anything V2 model not found ({_configured ?? "not configured"}). Put depth_anything_v2_small.onnx in the models folder or set the path in Settings.";
+        ?? $"Depth Anything 3 model not found ({_configured ?? "not configured"}). Put depth_anything_v3_small.onnx (with its .onnx_data weight files) in the models folder or set the path in Settings.";
 
     public void Configure(string? modelPath)
     {
@@ -85,7 +85,7 @@ public sealed class DepthAnythingMeasurementService : IDisposable
             throw new InvalidOperationException("Depth Anything could not be scaled to metres for any camera: " +
                                                 string.Join(" | ", reports.Select(r => $"{r.Label}: {r.Alignment.Failure}")));
 
-        var outcome = RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V2");
+        var outcome = RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V3");
         var views = outcome.AlignedViews ?? daViews;
         var overlay = DualCameraMeasurementService.RenderOverlay(views, outcome);
         var depthImg = DepthPreview.Compose(daViews.Select(v => DepthPreview.Colorize(v.DepthMeters, v.Width, v.Height)).ToList());
@@ -135,7 +135,7 @@ public sealed class DepthAnythingMeasurementService : IDisposable
         FusedMeasurementOutcome? daOnly = TryRun(() =>
         {
             var (daViews, _) = BuildDepthAnythingViews(rsViews, predictions, DepthAnchorMode.Auto);
-            return daViews.Count > 0 ? RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V2") : null;
+            return daViews.Count > 0 ? RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V3") : null;
         });
 
         var (final, valid, findings) = Reconcile(fused, rsOnly, daOnly, reports);

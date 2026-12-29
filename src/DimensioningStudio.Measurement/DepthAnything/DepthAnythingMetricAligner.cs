@@ -52,8 +52,9 @@ public sealed record DepthAlignOptions(
     double MaxFloorDrift = 0.025);
 
 /// <summary>
-/// Turns Depth Anything's affine-invariant output into metres. Relative models predict disparity d ≈ a⁻¹·(1/z) − b, so
-/// 1/z = a·d + b is fitted robustly (RANSAC, then least squares on inliers); metric models fit z = a·d + b.
+/// Turns Depth Anything's output into metres. Depth Anything 3 predicts depth up to scale and metric models predict
+/// metres, so both fit z = a·d + b robustly (RANSAC, then least squares on inliers). Legacy V2 relative models predict
+/// disparity d ≈ a⁻¹·(1/z) − b and fit 1/z = a·d + b instead.
 /// <para>Anchors are either the calibrated floor (ray ∩ floor plane for every pixel — independent of RealSense; object
 /// pixels are rejected as RANSAC outliers) or the RealSense depth.</para>
 /// </summary>

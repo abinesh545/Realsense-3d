@@ -16,13 +16,15 @@ Get-FileHash models\u2netp.onnx -Algorithm SHA256
 
 If the file is removed or cannot be loaded, the application falls back to the deterministic geometric depth segmenter and labels every result accordingly.
 
-# Depth Anything V2 (sections 2 and 3)
+# Depth Anything V3 (sections 2 and 3)
 
 | File | Source | License | Purpose |
 |------|--------|---------|---------|
-| `depth_anything_v2_small.onnx` | [onnx-community/depth-anything-v2-small](https://huggingface.co/onnx-community/depth-anything-v2-small) `onnx/model.onnx` (Depth Anything V2 Small, Yang et al. 2024) | Apache-2.0 (Small only — Base/Large are CC-BY-NC-4.0) | Monocular relative depth for the **Depth Anything V2** and **DA + RealSense Fusion** pages |
+| `depth_anything_v3_small.onnx` + `depth_anything_v3_small.onnx_data0` + `depth_anything_v3_small.onnx_data1` | [onnx-community/depth-anything-v3-small](https://huggingface.co/onnx-community/depth-anything-v3-small) `onnx/model.onnx` + `onnx/model.onnx_data` (Depth Anything 3 DA3-SMALL, ByteDance Seed 2025), re-saved with the weights split into two files so each stays under GitHub's 100 MB limit (output identical, max abs diff 0.0) | Apache-2.0 (DA3-SMALL / DA3-BASE only — DA3-LARGE / GIANT are CC-BY-NC-4.0) | Monocular relative depth for the **Depth Anything V3** and **DA + RealSense Fusion** pages |
 
-- Size: 99,060,839 bytes; SHA-256: `afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c`.
-- Input: `pixel_values` float32 `[1, 3, H, W]` (dynamic; the app uses a 518 px short side, both sides multiples of 14), RGB, ImageNet mean/std.
-- Output: `predicted_depth` `[1, H, W]` — affine-invariant inverse depth (relative). The app fits `1/z = a·d + b` against the calibrated floor or RealSense depth to get metres (see `src/DimensioningStudio.Measurement/DepthAnything`). A metric fine-tune whose file name contains `metric` is treated as depth in metres (still re-aligned).
-- Configure another path with `DepthAnythingModelPath` in `%LocalAppData%\DimensioningStudio\settings.json`.
+- The three files must stay together in the same folder: the `.onnx` graph references the two `.onnx_data*` weight files by name.
+- SHA-256: graph `36864086c029b8af8b4a7463ea91f3f785933a63ca924922077d0cf7b4664b75`, data0 `281f805f6808a4acc604275befe776e879a916244b0ca3d34383be43aec7b652`, data1 `13cf5e93690558535d70fa970d89c2f87dded1d22910b7de6af1c93c18de782c`.
+- Input: `pixel_values` float32 `[batch, views, 3, H, W]` (5-D, dynamic; the app feeds one view at a 504 px short side, both sides multiples of 14), RGB, ImageNet mean/std.
+- Outputs: `predicted_depth` `[batch, views, H, W]` — **depth up to scale (larger = farther)**, the opposite of V2's inverse depth; `confidence` `[batch, views, H, W]` (≥ 1, higher = more reliable; carried in `DepthAnythingPrediction.Confidence`); `extrinsics` / `intrinsics` (not used — the app has exact RealSense intrinsics and ArUco poses).
+- The app fits `z = a·d + b` against the calibrated floor or RealSense depth to get metres (see `src/DimensioningStudio.Measurement/DepthAnything`). A file whose name contains `metric` (e.g. DA3METRIC-LARGE) is treated as metric depth (still re-aligned); a file whose name contains `v2` is treated as a legacy Depth Anything V2 inverse-depth model, so the old `depth_anything_v2_small.onnx` still works if you point the setting at it.
+- Configure another path with `DepthAnythingModelPath` in `%LocalAppData%\DimensioningStudio\settings.json`. Saved settings that still name the bundled V2 model are switched to the V3 model automatically on load.

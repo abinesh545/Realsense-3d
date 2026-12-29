@@ -1,0 +1,693 @@
+{
+  "format": 1,
+  "restore": {
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.App\\DimensioningStudio.App.csproj": {}
+  },
+  "projects": {
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.App\\DimensioningStudio.App.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.App\\DimensioningStudio.App.csproj",
+        "projectName": "DimensioningStudio",
+        "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.App\\DimensioningStudio.App.csproj",
+        "packagesPath": "C:\\Users\\Surya\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.App\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\Surya\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0-windows"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0-windows": {
+            "framework": "net8.0-windows7.0",
+            "targetAlias": "net8.0-windows",
+            "projectReferences": {
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Camera\\DimensioningStudio.Camera.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Camera\\DimensioningStudio.Camera.csproj"
+              },
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj"
+              },
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Data\\DimensioningStudio.Data.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Data\\DimensioningStudio.Data.csproj"
+              },
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Measurement\\DimensioningStudio.Measurement.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Measurement\\DimensioningStudio.Measurement.csproj"
+              },
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Reporting\\DimensioningStudio.Reporting.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Reporting\\DimensioningStudio.Reporting.csproj"
+              },
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\DimensioningStudio.Vision.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\DimensioningStudio.Vision.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "11.0.100"
+      },
+      "frameworks": {
+        "net8.0-windows": {
+          "framework": "net8.0-windows7.0",
+          "targetAlias": "net8.0-windows",
+          "dependencies": {
+            "CommunityToolkit.Mvvm": {
+              "target": "Package",
+              "version": "[8.4.2, )"
+            },
+            "HelixToolkit.Core.Wpf": {
+              "target": "Package",
+              "version": "[2.27.3, )"
+            },
+            "Microsoft.Extensions.DependencyInjection": {
+              "target": "Package",
+              "version": "[8.0.1, )"
+            },
+            "Microsoft.Extensions.Logging": {
+              "target": "Package",
+              "version": "[8.0.1, )"
+            },
+            "Serilog": {
+              "target": "Package",
+              "version": "[4.2.0, )"
+            },
+            "Serilog.Extensions.Logging": {
+              "target": "Package",
+              "version": "[8.0.0, )"
+            },
+            "Serilog.Sinks.File": {
+              "target": "Package",
+              "version": "[6.0.0, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Host.win-x64",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            },
+            "Microsoft.WindowsDesktop.App.WPF": {
+              "privateAssets": "none"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Camera\\DimensioningStudio.Camera.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Camera\\DimensioningStudio.Camera.csproj",
+        "projectName": "DimensioningStudio.Camera",
+        "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Camera\\DimensioningStudio.Camera.csproj",
+        "packagesPath": "C:\\Users\\Surya\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Camera\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\Surya\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "framework": "net8.0",
+            "targetAlias": "net8.0",
+            "projectReferences": {
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "11.0.100"
+      },
+      "frameworks": {
+        "net8.0": {
+          "framework": "net8.0",
+          "targetAlias": "net8.0",
+          "dependencies": {
+            "DotNetWrapper.Intel.RealSense": {
+              "target": "Package",
+              "version": "[2.58.3, )"
+            },
+            "Microsoft.Extensions.Logging.Abstractions": {
+              "target": "Package",
+              "version": "[8.0.2, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj",
+        "projectName": "DimensioningStudio.Core",
+        "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj",
+        "packagesPath": "C:\\Users\\Surya\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\Surya\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "framework": "net8.0",
+            "targetAlias": "net8.0",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "11.0.100"
+      },
+      "frameworks": {
+        "net8.0": {
+          "framework": "net8.0",
+          "targetAlias": "net8.0",
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Data\\DimensioningStudio.Data.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Data\\DimensioningStudio.Data.csproj",
+        "projectName": "DimensioningStudio.Data",
+        "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Data\\DimensioningStudio.Data.csproj",
+        "packagesPath": "C:\\Users\\Surya\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Data\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\Surya\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "framework": "net8.0",
+            "targetAlias": "net8.0",
+            "projectReferences": {
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "11.0.100"
+      },
+      "frameworks": {
+        "net8.0": {
+          "framework": "net8.0",
+          "targetAlias": "net8.0",
+          "dependencies": {
+            "Microsoft.Data.Sqlite": {
+              "target": "Package",
+              "version": "[8.0.34, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Measurement\\DimensioningStudio.Measurement.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Measurement\\DimensioningStudio.Measurement.csproj",
+        "projectName": "DimensioningStudio.Measurement",
+        "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Measurement\\DimensioningStudio.Measurement.csproj",
+        "packagesPath": "C:\\Users\\Surya\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Measurement\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\Surya\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "framework": "net8.0",
+            "targetAlias": "net8.0",
+            "projectReferences": {
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj"
+              },
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\DimensioningStudio.Vision.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\DimensioningStudio.Vision.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "11.0.100"
+      },
+      "frameworks": {
+        "net8.0": {
+          "framework": "net8.0",
+          "targetAlias": "net8.0",
+          "dependencies": {
+            "Microsoft.ML.OnnxRuntime": {
+              "target": "Package",
+              "version": "[1.23.2, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Reporting\\DimensioningStudio.Reporting.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Reporting\\DimensioningStudio.Reporting.csproj",
+        "projectName": "DimensioningStudio.Reporting",
+        "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Reporting\\DimensioningStudio.Reporting.csproj",
+        "packagesPath": "C:\\Users\\Surya\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Reporting\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\Surya\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "framework": "net8.0",
+            "targetAlias": "net8.0",
+            "projectReferences": {
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "11.0.100"
+      },
+      "frameworks": {
+        "net8.0": {
+          "framework": "net8.0",
+          "targetAlias": "net8.0",
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\DimensioningStudio.Vision.csproj": {
+      "version": "0.1.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\DimensioningStudio.Vision.csproj",
+        "projectName": "DimensioningStudio.Vision",
+        "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\DimensioningStudio.Vision.csproj",
+        "packagesPath": "C:\\Users\\Surya\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Vision\\obj\\",
+        "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\Surya\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "framework": "net8.0",
+            "targetAlias": "net8.0",
+            "projectReferences": {
+              "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj": {
+                "projectPath": "C:\\Users\\Surya\\Documents\\Opencode\\Realsense_D405_Measurement\\src\\DimensioningStudio.Core\\DimensioningStudio.Core.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "11.0.100"
+      },
+      "frameworks": {
+        "net8.0": {
+          "framework": "net8.0",
+          "targetAlias": "net8.0",
+          "dependencies": {
+            "OpenCvSharp4": {
+              "target": "Package",
+              "version": "[4.10.0.20241108, )"
+            },
+            "OpenCvSharp4.runtime.win": {
+              "target": "Package",
+              "version": "[4.10.0.20241108, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\bin\Release\net8.0\DimensioningStudio.Reporting.deps.json
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\bin\Release\net8.0\DimensioningStudio.Reporting.dll
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\bin\Release\net8.0\DimensioningStudio.Reporting.pdb
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\bin\Release\net8.0\DimensioningStudio.Core.dll
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\bin\Release\net8.0\DimensioningStudio.Core.pdb
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\DimensioningStudio.Reporting.csproj.AssemblyReference.cache
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\DimensioningStudio.Reporting.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\DimensioningStudio.Reporting.AssemblyInfoInputs.cache
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\DimensioningStudio.Reporting.AssemblyInfo.cs
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\DimensioningStudio.Reporting.csproj.CoreCompileInputs.cache
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\Dimensio.8D339DA9.Up2Date
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\DimensioningStudio.Reporting.dll
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\refint\DimensioningStudio.Reporting.dll
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\DimensioningStudio.Reporting.pdb
+C:\Users\Surya\Documents\Opencode\Realsense_D405_Measurement\src\DimensioningStudio.Reporting\obj\Release\net8.0\ref\DimensioningStudio.Reporting.dll

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DimensioningStudio.Camera</RootNamespace>
+    <AssemblyName>DimensioningStudio.Camera</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DotNetWrapper.Intel.RealSense" Version="2.58.3" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DimensioningStudio.Core\DimensioningStudio.Core.csproj" />
+  </ItemGroup>
+</Project>

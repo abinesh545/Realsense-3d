@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DimensioningStudio.Core</RootNamespace>
+    <AssemblyName>DimensioningStudio.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

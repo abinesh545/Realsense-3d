@@ -1,0 +1,138 @@
+<Window x:Class="DimensioningStudio.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:DimensioningStudio.App.ViewModels"
+        xmlns:views="clr-namespace:DimensioningStudio.App.Views"
+        Title="3D Dimensioning Studio — Intel RealSense D405"
+        Width="1360" Height="860"
+        MinWidth="1040" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgCanvasBrush}">
+
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:CameraManagementViewModel}">
+            <views:CameraManagementView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:LiveVisionViewModel}">
+            <views:LiveVisionView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MasterCalibrationViewModel}">
+            <views:MasterCalibrationView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MeasurementStudioViewModel}">
+            <views:MeasurementStudioView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:Viewer3DViewModel}">
+            <views:Viewer3DView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MeasurementHistoryViewModel}">
+            <views:HistoryView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PhasePlaceholderViewModel}">
+            <views:PhasePlaceholderView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+            <views:SettingsView />
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="236" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar Navigation -->
+        <Border Grid.Column="0" Background="{StaticResource BgSidebarBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <!-- Brand Header -->
+                <StackPanel DockPanel.Dock="Top" Margin="18,18,18,16">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="28" Height="28" CornerRadius="6" Background="{StaticResource AccentBlueBrush}">
+                            <TextBlock Text="3D" FontWeight="Bold" FontSize="12" Foreground="White"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="DIMENSIONING" FontWeight="Bold" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="STUDIO • D405 PoC" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Footer Camera Status -->
+                <Border DockPanel.Dock="Bottom" Margin="10,8,10,12" Padding="12,10" CornerRadius="6"
+                        Background="{StaticResource BgSurfaceBrush}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="ACTIVE SENSOR" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource TextMutedBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCameraStreaming}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource StatusGoodBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding GlobalCameraStatus}" FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Border Margin="0,6,0,0" Padding="6,2" CornerRadius="3" HorizontalAlignment="Left"
+                                Background="#422006" BorderBrush="{StaticResource StatusWarnBrush}" BorderThickness="1"
+                                Visibility="{Binding IsSimulatedActive, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="SIMULATED DATA" FontSize="9.5" FontWeight="Bold"
+                                       Foreground="{StaticResource StatusWarnBrush}" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Navigation Items (Exact 8 sections from spec) -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,4,0,0">
+                        <TextBlock Text="WORKSPACE" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" Margin="18,6,0,4" />
+
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Camera Management"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=CameraManagement, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="CameraManagement" />
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Live Vision"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=LiveVision, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="LiveVision" />
+
+                        <TextBlock Text="METROLOGY" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" Margin="18,16,0,4" />
+
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Master Calibration"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=Calibration, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="Calibration" />
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Measurement Studio"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=MeasurementStudio, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="MeasurementStudio" />
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="3D Viewer"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=Viewer3D, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="Viewer3D" />
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Measurement History"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=History, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="History" />
+
+                        <TextBlock Text="SYSTEM" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMutedBrush}" Margin="18,16,0,4" />
+
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Settings"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=Settings, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="Settings" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Content Area -->
+        <ContentControl Grid.Column="1" Content="{Binding CurrentView}" Margin="24,20,24,20" />
+    </Grid>
+</Window>

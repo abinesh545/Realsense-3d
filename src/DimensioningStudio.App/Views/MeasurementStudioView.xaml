@@ -1,0 +1,465 @@
+<UserControl x:Class="DimensioningStudio.App.Views.MeasurementStudioView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Measurement method switch: single camera (unchanged) vs dual-camera fused -->
+                <Border Padding="10,5" CornerRadius="4" Background="{StaticResource BgElevatedBrush}" Margin="0,0,10,0"
+                        BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1"
+                        ToolTip="{Binding DualCameraStatusText}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="SINGLE" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource AccentCyanBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDualCameraMode}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ToggleButton Style="{StaticResource SwitchToggle}" VerticalAlignment="Center"
+                                      IsChecked="{Binding IsDualCameraMode}" IsEnabled="{Binding CanToggleDualMode}"
+                                      AutomationProperties.Name="Dual camera measurement" />
+                        <TextBlock Text="DUAL CAMERA" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDualCameraMode}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource AccentCyanBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+                <Border Padding="10,4" CornerRadius="4" Background="{StaticResource BgElevatedBrush}"
+                        BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" Margin="0,0,10,0">
+                    <TextBlock Text="{Binding State}" FontSize="11" FontWeight="Bold"
+                               Foreground="{StaticResource AccentCyanBrush}" />
+                </Border>
+                <Button Style="{StaticResource PrimaryButton}" Content="MEASURE" FontSize="13.5" Padding="24,9"
+                        Command="{Binding MeasureCommand}" />
+            </StackPanel>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource PageTitle}" Text="Measurement Studio" />
+                    <Border Margin="12,0,0,0" Padding="8,3" CornerRadius="4" VerticalAlignment="Center"
+                            Background="#422006" BorderBrush="{StaticResource StatusWarnBrush}" BorderThickness="1"
+                            Visibility="{Binding IsSimulated, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="SIMULATED SOURCE" FontSize="10.5" FontWeight="Bold"
+                                   Foreground="{StaticResource StatusWarnBrush}" />
+                    </Border>
+                </StackPanel>
+                <TextBlock Style="{StaticResource PageSubtitle}">
+                    <Run Text="{Binding CameraLabel, Mode=OneWay}" />
+                    <Run Text="  •  Calibration: " Foreground="{StaticResource TextMutedBrush}" />
+                    <Run Text="{Binding CalibrationLabel, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap">
+                    <Run Text="{Binding MethodLabel, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}" />
+                    <Run Text="  •  " Foreground="{StaticResource TextMutedBrush}" />
+                    <Run Text="{Binding DualCameraStatusText, Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}" />
+                </TextBlock>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Status Strip -->
+        <Border Grid.Row="1" Background="#16202C" BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1" CornerRadius="5" Padding="12,7" Margin="0,0,0,12">
+            <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- Main Workspace -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="410" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Live Previews + Action Bar -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="12" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <UniformGrid Grid.Row="0" Columns="2">
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,6,0" Padding="10">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="2,0,0,6">
+                                <TextBlock DockPanel.Dock="Right" FontSize="10.5" Foreground="{StaticResource AccentCyanBrush}"
+                                           Text="Drag to draw ROI · right-click to cancel" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="LIVE RGB VIEW" Margin="0" />
+                            </DockPanel>
+                            <Border Background="#0A0D12" CornerRadius="4" ClipToBounds="True">
+                                <Grid x:Name="RoiHost" Background="Transparent" Cursor="Cross"
+                                      MouseLeftButtonDown="OnColorMouseDown" MouseMove="OnColorMouseMove"
+                                      MouseLeftButtonUp="OnColorMouseUp" LostMouseCapture="OnRoiLostCapture"
+                                      MouseRightButtonDown="OnRoiRightClick">
+                                    <Image x:Name="ColorImage" Source="{Binding LiveColorImage}" Stretch="Uniform" />
+                                    <Canvas x:Name="RoiCanvas" IsHitTestVisible="False">
+                                        <Rectangle x:Name="RoiRectangle" Visibility="Collapsed"
+                                                   Stroke="#00E5FF" StrokeThickness="2" StrokeDashArray="4 2"
+                                                   Fill="#3300E5FF" />
+                                    </Canvas>
+                                </Grid>
+                            </Border>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBorder}" Margin="6,0,0,0" Padding="10">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="2,0,0,6">
+                                <TextBlock DockPanel.Dock="Right" FontSize="11" FontWeight="SemiBold"
+                                           Text="{Binding LiveDepthQualityStatus}"
+                                           Foreground="{Binding LiveDepthQualityStatus, Converter={StaticResource QualityToBrush}}"
+                                           Visibility="{Binding ShowLiveDepth, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock Style="{StaticResource CardTitle}" Margin="0" Text="{Binding SecondPreviewTitle}" />
+                            </DockPanel>
+                            <Border Background="#0A0D12" CornerRadius="4" ClipToBounds="True">
+                                <Grid>
+                                    <Image Source="{Binding LiveDepthImage}" Stretch="Uniform"
+                                           Visibility="{Binding ShowLiveDepth, Converter={StaticResource BoolToVis}}" />
+                                    <Image Source="{Binding LiveSecondaryImage}" Stretch="Uniform"
+                                           Visibility="{Binding ShowSecondaryLive, Converter={StaticResource BoolToVis}}" />
+                                    <Image Source="{Binding ResultOverlayImage}" Stretch="Uniform"
+                                           Visibility="{Binding HasResultOverlay, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+                            </Border>
+                        </DockPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- Operator Controls Strip -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,12">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="110" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Object Category" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                <ComboBox ItemsSource="{Binding ObjectCategories}" SelectedItem="{Binding SelectedCategory}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Measurement Mode" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                <ComboBox ItemsSource="{Binding MeasurementModes}" SelectedItem="{Binding SelectedMode}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Frames" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                <TextBox Text="{Binding CaptureFrameCount}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="Display Unit" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding SelectedUnit}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="110" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Fitting Method" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                <ComboBox ItemsSource="{Binding FitModes}" SelectedItem="{Binding SelectedFitMode}" DisplayMemberPath="Label"
+                                          IsEnabled="{Binding IsDualCameraMode, Converter={StaticResource InvertBool}}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Grid.ColumnSpan="5" VerticalAlignment="Bottom" TextWrapping="Wrap"
+                                       FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,6">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="Surface fit: RANSAC top plane + top-face rectangle for boxes; morphological opening suppresses handles/straps for soft bags. Legacy uses the original PCA hull box." />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsDualCameraMode}" Value="True">
+                                                <Setter Property="Text" Value="Dual camera: both point clouds are fused in the ArUco world frame; L × W is the minimum-area rectangle of the fused footprint, H the top of the object. The fitting method applies to single-camera only." />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+
+                        <!-- Phase 6: Operator Boundary Correction -->
+                        <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="OPERATOR BOUNDARY CORRECTION (ROI)" FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentCyanBrush}" />
+                                    <TextBlock Text="{Binding RoiText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding CorrectionSummaryText}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"
+                                               TextWrapping="Wrap" Margin="0,1,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                    <TextBlock Text="Correction" FontSize="10" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,3" />
+                                    <ComboBox Width="132" ItemsSource="{Binding CorrectionModes}" SelectedItem="{Binding SelectedCorrectionMode}" />
+                                </StackPanel>
+                                <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="Apply Correction"
+                                        Command="{Binding ApplyCorrectionCommand}" VerticalAlignment="Bottom" Margin="0,0,6,0" Padding="11,7" FontSize="11.5" />
+                                <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Content="Clear ROI"
+                                        Command="{Binding ClearRoiCommand}" VerticalAlignment="Bottom" Padding="10,6" FontSize="11.5" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Right: Prominent Dimensions + Irregular Analysis + Quality + Actions -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- Prominent L x W x H Card -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource TextMutedBrush}"
+                                           Text="{Binding LiveDepthQualityText}" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="MEASURED DIMENSIONS" Margin="0" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding PrimaryModeLabel}" FontSize="10.5" FontWeight="SemiBold"
+                                       Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,10" TextWrapping="Wrap" />
+
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,4,0">
+                                    <StackPanel>
+                                        <TextBlock Text="LENGTH (L)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                        <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="26" FontWeight="Bold"
+                                                   Foreground="{StaticResource AccentCyanBrush}" Text="{Binding PrimaryLengthText}" />
+                                        <TextBlock Text="{Binding UnitSuffix}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="2,0,2,0">
+                                    <StackPanel>
+                                        <TextBlock Text="WIDTH (W)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                        <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="26" FontWeight="Bold"
+                                                   Foreground="{StaticResource AccentCyanBrush}" Text="{Binding PrimaryWidthText}" />
+                                        <TextBlock Text="{Binding UnitSuffix}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="4,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="HEIGHT (H)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                        <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="26" FontWeight="Bold"
+                                                   Foreground="{StaticResource AccentCyanBrush}" Text="{Binding PrimaryHeightText}" />
+                                        <TextBlock Text="{Binding UnitSuffix}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5"
+                                       Foreground="{StaticResource TextSecondaryBrush}" Text="{Binding SecondaryDimensionsText}" Margin="0,0,0,10" TextWrapping="Wrap" />
+
+                            <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="12,9">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="20"
+                                               FontWeight="SemiBold" Text="{Binding VolumeLitresText}" />
+                                    <StackPanel>
+                                        <TextBlock Text="BOUNDING-BOX VOLUME" FontSize="10.5" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Text="L × W × H ÷ 1,000,000 (not physical displacement)" FontSize="10"
+                                                   Foreground="{StaticResource TextMutedBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Dual-camera: category model findings -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12"
+                            Visibility="{Binding HasFusedResult, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="OBJECT MODEL" />
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap"
+                                       Text="{Binding FusedModelText}" />
+                            <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5"
+                                    Padding="10,6" Margin="0,8,0,0"
+                                    Visibility="{Binding HasFusedFeatures, Converter={StaticResource BoolToVis}}">
+                                <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="11" TextWrapping="Wrap" Text="{Binding FusedFeaturesText}" />
+                            </Border>
+                            <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="{Binding RegionText}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Dual-camera fused volumes -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12"
+                            Visibility="{Binding HasFusedResult, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="VOLUME — DUAL-CAMERA FUSED" />
+                            <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="18" FontWeight="SemiBold"
+                                               Text="{Binding FusedBoxVolumeText}" VerticalAlignment="Center" />
+                                    <StackPanel>
+                                        <TextBlock Text="BOX (L × W × H)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Text="Handling / storage space the object needs" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="18" FontWeight="SemiBold"
+                                               Text="{Binding FusedEnvelopeVolumeText}" VerticalAlignment="Center" />
+                                    <StackPanel>
+                                        <TextBlock Text="ENVELOPE (UNDER THE TOP SURFACE)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Text="Solid to the floor — follows the real shape (bags, luggage)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Background="#0E2A3A" BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,8">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" FontFamily="{StaticResource MonoFontFamily}" FontSize="20" FontWeight="Bold"
+                                               Foreground="{StaticResource AccentCyanBrush}" Text="{Binding FusedOccupiedVolumeText}" VerticalAlignment="Center" />
+                                    <StackPanel>
+                                        <TextBlock Text="OCCUPIED (SPACE-CARVED)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}" />
+                                        <TextBlock Text="Envelope minus space either camera sees through (open frames, wheel gaps)" FontSize="10"
+                                                   Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <TextBlock FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Text="{Binding FusedFillText}" />
+                            <TextBlock FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Text="{Binding FusedCoverageText}" Margin="0,2,0,0" />
+                            <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Text="{Binding FusedCamerasText}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Irregular Object Analysis (Phase 6) -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Border DockPanel.Dock="Right" Padding="6,2" CornerRadius="3" Background="#0E2A3A"
+                                        BorderBrush="{StaticResource AccentCyanBrush}" BorderThickness="1"
+                                        Visibility="{Binding IsOperatorCorrected, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="OPERATOR CORRECTED" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" />
+                                </Border>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="EXTERNAL vs MAIN BODY (IRREGULAR OBJECTS)" Margin="0" />
+                            </DockPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="EXTERNAL DIMENSIONS (OVERALL)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13.5" FontWeight="SemiBold"
+                                           Text="{Binding ExternalDimensionsText}" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="MAIN BODY (EXCLUDES WHEELS / HANDLES / STRAPS)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource StatusGoodBrush}" Text="{Binding MainBodyDimensionsText}" TextWrapping="Wrap" />
+                                <TextBlock FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"
+                                           Text="{Binding MainBodyDetailText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+
+                            <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="9,7" Margin="0,0,0,6">
+                                <StackPanel>
+                                    <TextBlock Text="SEGMENTATION USED FOR THIS RESULT" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Text="{Binding SegmentationResultText}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="{Binding SegmentationStatusText}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Action Buttons -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12" Padding="12">
+                        <StackPanel>
+                            <UniformGrid Columns="2" Margin="0,0,0,6">
+                                <Button Style="{StaticResource PrimaryButton}" Content="Save Measurement"
+                                        Command="{Binding SaveMeasurementCommand}" Margin="0,0,3,0" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Re-measure"
+                                        Command="{Binding MeasureCommand}" Margin="3,0,0,0" />
+                            </UniformGrid>
+                            <UniformGrid Columns="3" Margin="0,0,0,6">
+                                <Button Style="{StaticResource SecondaryButton}" Content="Open 3D View"
+                                        Command="{Binding Open3DViewCommand}" Margin="0,0,3,0" FontSize="11.5" Padding="6,6" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Export Report"
+                                        Command="{Binding ExportResultCommand}" Margin="2,0,2,0" FontSize="11.5" Padding="6,6" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="History"
+                                        Command="{Binding OpenHistoryCommand}" Margin="3,0,0,0" FontSize="11.5" Padding="6,6" />
+                            </UniformGrid>
+                            <Button Style="{StaticResource DangerButton}" Content="Clear Result"
+                                    Command="{Binding ClearMeasurementCommand}" FontSize="11.5" Padding="8,6" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Quality Diagnostics -->
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="QUALITY &amp; VALIDATION" />
+                            <UniformGrid Columns="2" Margin="0,0,0,8">
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Text="VALID DEPTH" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13.5" Text="{Binding ValidDepthPctText}" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Text="OBJECT POINTS" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13.5" Text="{Binding ObjectPointsText}" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Text="REPEATABILITY" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13.5" Text="{Binding RepeatabilityText}" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Text="UNCERTAINTY" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13.5" Text="{Binding UncertaintyText}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="BOUNDARY" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="12.5" Text="{Binding BoundaryStatusText}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="WORKING RANGE" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="12.5" Text="{Binding RangeStatusText}" />
+                                </StackPanel>
+                            </UniformGrid>
+
+                            <ItemsControl ItemsSource="{Binding QualityWarnings}" Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#2D1B0B" BorderBrush="{StaticResource StatusWarnBrush}"
+                                                BorderThickness="1" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
+                                            <TextBlock Text="{Binding}" FontSize="11" Foreground="#FCD34D" TextWrapping="Wrap" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

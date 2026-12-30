@@ -242,10 +242,10 @@ public sealed class DepthAnythingMeasurementService : IDisposable
     // ================================================================ helpers
 
     /// <summary>
-    /// Image subtraction for the Depth Anything methods. Replaces each view in <paramref name="views"/> with a copy that
-    /// carries its camera's empty-scene mask. The decision uses the camera's RealSense depth where it is valid (the
-    /// empty scene was learnt from RealSense depth, so this is the exact comparison) and the view's own metric depth in
-    /// RealSense holes (dark / shiny / occluded pixels that Depth Anything filled). Returns one warning per camera that
+    /// Image subtraction for the Depth Anything V3 and Fusion methods. Replaces each view in <paramref name="views"/> with
+    /// a copy that carries its camera's empty-scene mask (<see cref="BackgroundSubtractor.MatchWithColor"/>): the depth
+    /// test where RealSense has depth now and in the empty scene, the colour test (true pixel subtraction) everywhere
+    /// else — the dark / shiny / far pixels that only Depth Anything V3 gives depth to. Returns one warning per camera that
     /// has to be measured without subtraction; empty when subtraction is off.
     /// </summary>
     public static List<string> AttachBackgrounds(
@@ -262,16 +262,14 @@ public sealed class DepthAnythingMeasurementService : IDisposable
                 continue;
             }
             var rs = realSenseViews.FirstOrDefault(r => string.Equals(r.SerialNumber, v.SerialNumber, StringComparison.OrdinalIgnoreCase));
-            var decision = v.DepthMeters;
-            if (rs is not null && rs.DepthMeters.Length == v.DepthMeters.Length && !ReferenceEquals(rs.DepthMeters, v.DepthMeters))
-            {
-                decision = new float[v.DepthMeters.Length];
-                for (int k = 0; k < decision.Length; k++)
-                    decision[k] = rs.DepthMeters[k] > 0 ? rs.DepthMeters[k] : v.DepthMeters[k];
-            }
-            var match = BackgroundSubtractor.Match(model, decision, v.Width, v.Height);
+            var rsDepth = rs is not null && rs.DepthMeters.Length == v.DepthMeters.Length ? rs.DepthMeters : new float[v.DepthMeters.Length];
+            // Depth test where RealSense has depth now and in the empty scene; colour test everywhere else (the
+            // pixels Depth Anything V3 adds), so static clutter without RealSense depth is subtracted too.
+            var match = BackgroundSubtractor.MatchWithColor(model, rsDepth, v.DepthMeters, rs?.ReferenceFrame ?? v.ReferenceFrame, v.Width, v.Height);
             if (match.IsUsable) views[i] = v.WithBackground(match.Mask);
             else warnings.Add($"Image subtraction skipped for {v.Label}: {match.Problem}.");
+            if (match.IsUsable && !model.HasColor)
+                warnings.Add($"{v.Label}: the saved empty scene has no colour image (captured with an older version). Capture Empty Scene again so Depth Anything V3 / Fusion can subtract dark and shiny areas too.");
         }
         return warnings.Distinct().ToList();
     }

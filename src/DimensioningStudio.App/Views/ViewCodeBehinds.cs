@@ -9,4 +9,3 @@ public partial class MasterCalibrationView : UserControl { public MasterCalibrat
 public partial class HistoryView : UserControl { public HistoryView() => InitializeComponent(); }
 public partial class MeasurementLogView : UserControl { public MeasurementLogView() => InitializeComponent(); }
 public partial class SettingsView : UserControl { public SettingsView() => InitializeComponent(); }
-public partial class DepthAnythingSectionView : UserControl { public DepthAnythingSectionView() => InitializeComponent(); }

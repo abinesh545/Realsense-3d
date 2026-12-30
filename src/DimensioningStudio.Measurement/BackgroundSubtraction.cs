@@ -4,8 +4,10 @@ using DimensioningStudio.Core.Camera;
 namespace DimensioningStudio.Measurement;
 
 /// <summary>
-/// Image subtraction: one camera's depth image of the EMPTY scene. During a measurement every pixel that is not
-/// clearly nearer than this reference belongs to the static scene (floor, walls, table legs, cables) and is dropped.
+/// Image subtraction: one camera's depth image AND colour image of the EMPTY scene. During a measurement every pixel
+/// that is not clearly nearer than this reference belongs to the static scene (floor, walls, table legs, cables) and is
+/// dropped. Where depth cannot decide (no RealSense depth now or in the empty scene: dark, shiny or far surfaces), the
+/// colour decides — this is what Depth Anything V3 and Fusion need, because they produce depth for every pixel.
 /// It works in the camera's own image, so it depends only on the camera not having moved, not on the calibration.
 /// </summary>
 public sealed class BackgroundModel
@@ -19,15 +21,22 @@ public sealed class BackgroundModel
     /// <summary>Holes up to this many pixels deep are filled from the surrounding background.</summary>
     public const int HoleFillPixels = 6;
     public const int MinFrames = 5;
+    /// <summary>A pixel's colour matches the empty scene when every channel (after exposure compensation) is this close.</summary>
+    public const int ColorToleranceRgb = 34;
 
     private readonly float[] _threshold;
 
     /// <param name="medianDepth">Median depth per pixel in metres, 0 = never seen.</param>
     /// <param name="nearDepth">Near side of the pixel's depth spread in metres, 0 = never seen.</param>
-    public BackgroundModel(string serialNumber, int width, int height, float[] medianDepth, float[] nearDepth, DateTimeOffset capturedUtc, int framesUsed)
+    /// <param name="medianColorRgb">Median colour per pixel (R, G, B) aligned to the depth image, or null.</param>
+    public BackgroundModel(string serialNumber, int width, int height, float[] medianDepth, float[] nearDepth, DateTimeOffset capturedUtc, int framesUsed,
+        byte[]? medianColorRgb = null)
     {
         if (width <= 0 || height <= 0 || medianDepth.Length != width * height || nearDepth.Length != width * height)
             throw new ArgumentException("Background depth does not match its image size.");
+        if (medianColorRgb is not null && medianColorRgb.Length != width * height * 3)
+            throw new ArgumentException("Background colour does not match its image size.");
+        MedianColorRgb = medianColorRgb;
         SerialNumber = serialNumber;
         Width = width;
         Height = height;
@@ -47,6 +56,13 @@ public sealed class BackgroundModel
     public DateTimeOffset CapturedUtc { get; }
     public int FramesUsed { get; }
     public double ValidPercentage { get; }
+
+    /// <summary>Empty-scene colour (R, G, B per pixel, aligned to depth); null for backgrounds captured before colour support.</summary>
+    public byte[]? MedianColorRgb { get; }
+    public bool HasColor => MedianColorRgb is not null;
+
+    /// <summary>True when the empty scene has a usable depth at this pixel (small holes are filled from neighbours).</summary>
+    public bool HasDepthAt(int index) => _threshold[index] < float.MaxValue;
 
     /// <summary>Tolerance at a given depth.</summary>
     public static float Tolerance(float z) => MathF.Min(ToleranceMaxMeters, ToleranceBaseMeters + (TolerancePerMeter2 * z * z));
@@ -86,7 +102,26 @@ public sealed class BackgroundModel
             }
             return samples;
         }, _ => { });
-        return new BackgroundModel(last.SerialNumber, w, h, median, near, DateTimeOffset.UtcNow, usable.Length);
+        return new BackgroundModel(last.SerialNumber, w, h, median, near, DateTimeOffset.UtcNow, usable.Length, MedianColor(usable, w, h));
+    }
+
+    /// <summary>Per-pixel median colour (RGB) when every frame's colour is aligned to its depth at the same size.</summary>
+    private static byte[]? MedianColor(IReadOnlyList<CapturedFrameSet> frames, int w, int h)
+    {
+        if (!frames.All(f => FrameColor.IsAligned(f, w, h))) return null;
+        var rgb = frames.Select(FrameColor.ToRgb).ToArray();
+        var median = new byte[w * h * 3];
+        Parallel.For(0, h, () => new byte[rgb.Length], (y, _, samples) =>
+        {
+            for (int i = y * w * 3; i < (y + 1) * w * 3; i++)
+            {
+                for (int k = 0; k < rgb.Length; k++) samples[k] = rgb[k][i];
+                Array.Sort(samples);
+                median[i] = samples[samples.Length / 2];
+            }
+            return samples;
+        }, _ => { });
+        return median;
     }
 
     private float[] BuildThreshold()
@@ -143,7 +178,8 @@ public sealed class BackgroundModel
 
     // ------------------------------------------------------------------ file format
 
-    private const uint Magic = 0x31474244; // "DBG1"
+    private const uint Magic = 0x31474244;  // "DBG1": depth only
+    private const uint Magic2 = 0x32474244; // "DBG2": depth + colour
 
     public void Save(string path)
     {
@@ -151,7 +187,7 @@ public sealed class BackgroundModel
         string temp = path + ".tmp";
         using (var bw = new BinaryWriter(File.Create(temp)))
         {
-            bw.Write(Magic);
+            bw.Write(Magic2);
             bw.Write(SerialNumber);
             bw.Write(Width);
             bw.Write(Height);
@@ -159,6 +195,8 @@ public sealed class BackgroundModel
             bw.Write(FramesUsed);
             WriteFloats(bw, MedianDepth);
             WriteFloats(bw, NearDepth);
+            bw.Write(HasColor);
+            if (MedianColorRgb is not null) bw.Write(MedianColorRgb);
         }
         File.Move(temp, path, overwrite: true);
     }
@@ -166,13 +204,22 @@ public sealed class BackgroundModel
     public static BackgroundModel Load(string path)
     {
         using var br = new BinaryReader(File.OpenRead(path));
-        if (br.ReadUInt32() != Magic) throw new InvalidDataException("Not a background file.");
+        uint magic = br.ReadUInt32();
+        if (magic != Magic && magic != Magic2) throw new InvalidDataException("Not a background file.");
         string serial = br.ReadString();
         int w = br.ReadInt32(), h = br.ReadInt32();
         if (w is <= 0 or > 8192 || h is <= 0 or > 8192) throw new InvalidDataException("Invalid background size.");
         var utc = new DateTimeOffset(br.ReadInt64(), TimeSpan.Zero);
         int frames = br.ReadInt32();
-        return new BackgroundModel(serial, w, h, ReadFloats(br, w * h), ReadFloats(br, w * h), utc, frames);
+        var median = ReadFloats(br, w * h);
+        var near = ReadFloats(br, w * h);
+        byte[]? color = null;
+        if (magic == Magic2 && br.ReadBoolean())
+        {
+            color = br.ReadBytes(w * h * 3);
+            if (color.Length != w * h * 3) throw new InvalidDataException("Truncated background colour.");
+        }
+        return new BackgroundModel(serial, w, h, median, near, utc, frames, color);
     }
 
     private static void WriteFloats(BinaryWriter bw, float[] data)
@@ -242,6 +289,95 @@ public static class BackgroundSubtractor
             ? $"{fartherPct:F0}% of the view lies behind the saved empty scene, so the camera or the scene has moved. Capture the empty scene again"
             : null;
         return new BackgroundMatch(mask, back, front, fartherPct, problem);
+    }
+
+    /// <summary>
+    /// Background mask for a view whose depth does not come only from RealSense (Depth Anything V3, Fusion).
+    /// Per pixel: (1) RealSense depth now AND an empty-scene depth → the depth test (exact, as for RealSense);
+    /// (2) otherwise the colour test — the pixel looks like the empty scene (exposure-compensated) → background;
+    /// (3) without colour: the view's own depth against the empty-scene depth; (4) nothing to compare → kept.
+    /// The moved-camera check uses only the exact depth comparisons.
+    /// </summary>
+    /// <param name="realSenseDepth">The camera's RealSense depth (metres, 0 = none).</param>
+    /// <param name="viewDepth">The depth the method measures with (Depth Anything V3 metric depth or fused depth).</param>
+    /// <param name="colorFrame">A colour frame of the same capture (aligned to depth), or null.</param>
+    public static BackgroundMatch MatchWithColor(BackgroundModel model, float[] realSenseDepth, float[] viewDepth, CapturedFrameSet? colorFrame,
+        int width, int height, bool removeSpecks = true)
+    {
+        if (model.Width != width || model.Height != height)
+            return new BackgroundMatch([], 0, 0, 0,
+                $"the empty scene was captured at {model.Width}×{model.Height} but the camera now runs at {width}×{height}. Capture the empty scene again");
+
+        int n = width * height;
+        byte[]? now = model.HasColor && colorFrame is not null && FrameColor.IsAligned(colorFrame, width, height) ? FrameColor.ToRgb(colorFrame) : null;
+        var bg = model.MedianColorRgb;
+        float gain = now is not null ? ExposureGain(model, realSenseDepth, now, bg!) : 1f;
+
+        var mask = new bool[n];
+        var decision = new float[n];
+        int comparable = 0, farther = 0;
+        int tol = BackgroundModel.ColorToleranceRgb;
+        for (int i = 0; i < n; i++)
+        {
+            float rs = i < realSenseDepth.Length ? realSenseDepth[i] : 0f;
+            float v = i < viewDepth.Length ? viewDepth[i] : 0f;
+            decision[i] = rs > 0 ? rs : v;
+            bool bgDepth = model.HasDepthAt(i);
+            if (rs > 0 && bgDepth)
+            {
+                mask[i] = model.IsBackground(i, rs);
+                float med = model.MedianDepth[i];
+                if (med > 0)
+                {
+                    comparable++;
+                    if (rs > med + (3 * BackgroundModel.Tolerance(med))) farther++;
+                }
+            }
+            else if (now is not null && decision[i] > 0)
+            {
+                int p = i * 3;
+                mask[i] = Math.Abs((now[p] * gain) - bg![p]) <= tol
+                          && Math.Abs((now[p + 1] * gain) - bg[p + 1]) <= tol
+                          && Math.Abs((now[p + 2] * gain) - bg[p + 2]) <= tol;
+            }
+            else if (v > 0 && bgDepth)
+            {
+                mask[i] = model.IsBackground(i, v);
+            }
+        }
+
+        if (removeSpecks) RemoveSpecks(mask, decision, width, height);
+
+        int back = 0, front = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (decision[i] <= 0) continue;
+            if (mask[i]) back++; else front++;
+        }
+        double fartherPct = comparable > 0 ? farther * 100.0 / comparable : 0;
+        string? problem = comparable >= 500 && fartherPct > MovedCameraPercentage
+            ? $"{fartherPct:F0}% of the view lies behind the saved empty scene, so the camera or the scene has moved. Capture the empty scene again"
+            : null;
+        return new BackgroundMatch(mask, back, front, fartherPct, problem);
+    }
+
+    /// <summary>
+    /// Auto-exposure compensation: brightness ratio empty-scene / now over pixels the depth test already calls
+    /// background (the static scene is the same surface, only the exposure changed).
+    /// </summary>
+    private static float ExposureGain(BackgroundModel model, float[] realSenseDepth, byte[] now, byte[] bg)
+    {
+        double sumNow = 0, sumBg = 0;
+        int n = Math.Min(realSenseDepth.Length, model.Width * model.Height);
+        for (int i = 0; i < n; i += 5)
+        {
+            float rs = realSenseDepth[i];
+            if (rs <= 0 || !model.HasDepthAt(i) || !model.IsBackground(i, rs)) continue;
+            int p = i * 3;
+            sumNow += now[p] + now[p + 1] + now[p + 2];
+            sumBg += bg[p] + bg[p + 1] + bg[p + 2];
+        }
+        return sumNow > 1000 ? (float)Math.Clamp(sumBg / sumNow, 0.5, 2.0) : 1f;
     }
 
     /// <summary>Background mask of a single frame (live preview).</summary>
@@ -420,4 +556,36 @@ public sealed class BackgroundService : IBackgroundService
 
     private string PathFor(string serial) =>
         Path.Combine(_folder, string.Concat(serial.Select(c => char.IsLetterOrDigit(c) ? c : '_')) + ".bg");
+}
+
+/// <summary>Colour helpers for image subtraction (RGB per pixel, aligned to the depth image).</summary>
+internal static class FrameColor
+{
+    public static bool IsAligned(CapturedFrameSet f, int w, int h) =>
+        f.IsDepthAlignedToColor && f.ColorWidth == w && f.ColorHeight == h &&
+        f.ColorFormat is CameraPixelFormat.Rgb24 or CameraPixelFormat.Bgr24 &&
+        f.ColorStride >= w * 3 && f.ColorData.Length >= f.ColorStride * h;
+
+    public static byte[] ToRgb(CapturedFrameSet f)
+    {
+        int w = f.ColorWidth, h = f.ColorHeight;
+        bool bgr = f.ColorFormat == CameraPixelFormat.Bgr24;
+        var rgb = new byte[w * h * 3];
+        for (int y = 0; y < h; y++)
+        {
+            int src = y * f.ColorStride, dst = y * w * 3;
+            if (!bgr)
+            {
+                Buffer.BlockCopy(f.ColorData, src, rgb, dst, w * 3);
+                continue;
+            }
+            for (int x = 0; x < w; x++, src += 3, dst += 3)
+            {
+                rgb[dst] = f.ColorData[src + 2];
+                rgb[dst + 1] = f.ColorData[src + 1];
+                rgb[dst + 2] = f.ColorData[src];
+            }
+        }
+        return rgb;
+    }
 }

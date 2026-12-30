@@ -196,36 +196,37 @@
         <Setter Property="CaretBrush" Value="{StaticResource TextPrimaryBrush}" />
     </Style>
 
-    <!-- ComboBox dropdown items: the popup is white, so item text must be dark
-         (the application-wide implicit TextBlock style is light and would otherwise make items invisible). -->
+    <!-- ComboBox dropdown items: dark list with bright text (the implicit TextBlock style is overridden inside each
+         item so the text never inherits a dim colour). Hover = blue tint, selected = accent blue with white bold text. -->
     <Style x:Key="ComboBoxItemDarkText" TargetType="ComboBoxItem">
-        <Setter Property="Foreground" Value="#111827" />
-        <Setter Property="Background" Value="#FFFFFF" />
-        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="Foreground" Value="#F3F6FA" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="10,6" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3" Margin="3,1"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <Border.Resources>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="#111827" />
+                                <Setter Property="Foreground" Value="#F3F6FA" />
+                                <Setter Property="FontSize" Value="12.5" />
                             </Style>
                         </Border.Resources>
-                        <ContentPresenter VerticalAlignment="Center" />
+                        <ContentPresenter x:Name="Content" VerticalAlignment="Center" TextElement.Foreground="#F3F6FA" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#DBEAFE" />
+                            <Setter TargetName="Bd" Property="Background" Value="#24476B" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#BFDBFE" />
-                            <Setter Property="Foreground" Value="#111827" />
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBlueBrush}" />
+                            <Setter TargetName="Content" Property="TextElement.FontWeight" Value="SemiBold" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.5" />
+                            <Setter TargetName="Content" Property="TextElement.Foreground" Value="{StaticResource TextMutedBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -251,7 +252,7 @@
                                       IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="Bd" Background="#12171E"
+                                    <Border x:Name="Bd" Background="#1B2430"
                                             BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1"
                                             CornerRadius="4" SnapsToDevicePixels="True">
                                         <Grid>
@@ -283,12 +284,19 @@
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                           Margin="9,0,26,0" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                          TextElement.Foreground="{StaticResource TextPrimaryBrush}" />
+                                          TextElement.Foreground="#F3F6FA">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#F3F6FA" />
+                                    <Setter Property="FontSize" Value="12.5" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
 
                         <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
                                AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
-                            <Border Background="#FFFFFF" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1"
-                                    CornerRadius="4" Margin="0,2,0,0" Padding="0,2"
+                            <Border Background="#1B2430" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1"
+                                    CornerRadius="4" Margin="0,2,0,0" Padding="0,3"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True">
@@ -299,7 +307,7 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.55" />
+                            <Setter Property="Opacity" Value="0.6" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

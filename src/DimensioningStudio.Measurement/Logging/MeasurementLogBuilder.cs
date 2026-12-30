@@ -60,18 +60,18 @@ public static class MeasurementLogBuilder
         return d;
     }
 
-    /// <summary>"Depth Anything V3" page: DA V3 result plus the RealSense reference from the same capture.</summary>
+    /// <summary>Depth Anything V3 method: the DA V3 result (plus a RealSense reference from the same capture, when given).</summary>
     public static MeasurementLogDraft FromDepthAnything(MeasurementLogContext ctx, DepthAnythingMeasurementOutcome da, FusedMeasurementOutcome? realSense)
     {
         var d = Start(ctx);
         Add(d, LoggedMethod.DepthAnythingV3, DepthAnythingName, da.Measurement, primary: true);
+        // Measurement Studio measures each method on its own; a RealSense reference is logged only when one ran.
         if (realSense is not null) Add(d, LoggedMethod.RealSense, RealSenseName + " (reference)", realSense, primary: false);
-        else d.Entry.Methods.Add(FailedMethod(LoggedMethod.RealSense, RealSenseName + " (reference)"));
         foreach (var c in da.Cameras) d.Entry.DepthAnything.Add(DaCamera(c, DepthAnythingName));
         return d;
     }
 
-    /// <summary>"DA V3 + RealSense Fusion" page: all three methods plus the per-dimension final answer.</summary>
+    /// <summary>Fusion method: RealSense-only, DA V3-only and pixel fusion of the same capture plus the per-dimension final answer.</summary>
     public static MeasurementLogDraft FromCombined(MeasurementLogContext ctx, CollaborativeMeasurementOutcome o)
     {
         var d = Start(ctx);

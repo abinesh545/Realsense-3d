@@ -259,7 +259,7 @@ public sealed class DepthAnythingTests
         var views = new List<FusedDepthView> { new("CAM1", "Cam 1", intr, da, Matrix4x4.Identity) };
         var warnings = DepthAnythingMeasurementService.AttachBackgrounds([rsView], views, s => s == "CAM1" ? model : null);
 
-        Assert.Empty(warnings);
+        Assert.Contains("no colour image", Assert.Single(warnings)); // depth-only empty scene → asks for a new capture
         var mask = views[0].BackgroundMask!;
         Assert.True(mask[holeOnWall]);                        // DA-filled wall pixel is subtracted
         Assert.False(mask[holeOnObject]);                     // DA-filled object pixel is kept

@@ -1,13 +1,14 @@
 # Measurement Log
 
-Every measurement taken on **Measurement Studio** (single or dual camera), **Depth Anything V3** and
-**DA V3 + RealSense Fusion** is recorded automatically. Open it from the left menu: **METROLOGY → Measurement Log**.
+Every measurement taken in **Measurement Studio** is recorded automatically, whichever **Measurement Method** is
+selected: **RealSense** (single or dual camera), **Depth Anything V3** or **Fusion** (RealSense + Depth Anything V3).
+Open it from the left menu: **METROLOGY → Measurement Log**.
 
 ## What is recorded per measurement
 
 | Group | Contents |
 |---|---|
-| Measurement | date / time, page, **object type** (Box, Suitcase, Duffel Bag, …), **measurement mode** (External / Main body (internal)), capture frames, fit mode, DA V3 metric anchor, crop box, image subtraction on/off, Depth Anything model, app version, PC name |
+| Measurement | date / time, method (page), **object type** (Box, Suitcase, Duffel Bag, …), **measurement mode** (External / Main body (internal)), capture frames, fit mode, DA V3 metric anchor, crop box, image subtraction on/off, Depth Anything model, app version, PC name |
 | Methods | one record per method that ran: **RealSense**, **Depth Anything V3**, **Combined** (DA V3 + RealSense pixel fusion) and **Combined final** (best of each, with where each of L / W / H came from) |
 | Per method — external | L × W × H (mm, cm), box / envelope / occupied volume (L), footprint (m²) |
 | Per method — main body (internal) | L × W × H of the shell without wheels, handles and straps (mm, cm), base height, volume |

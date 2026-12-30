@@ -99,7 +99,8 @@ public sealed partial class MeasurementLogViewModel : ObservableObject, IPageLif
     public ObservableCollection<string> CategoryFilters { get; } =
         [All, "Box / Package", "Suitcase / Luggage", "Trolley Bag", "Backpack", "Handbag", "Duffel Bag", "Trolley / Cart", "Irregular Object"];
     public ObservableCollection<string> PageFilters { get; } =
-        [All, "Measurement Studio (single camera)", "Measurement Studio (dual camera)", "Depth Anything V3", "DA V3 + RealSense Fusion"];
+        [All, "Measurement Studio (single camera)", "Measurement Studio (dual camera)", "Measurement Studio — Depth Anything V3", "Measurement Studio — Fusion",
+         "Depth Anything V3", "DA V3 + RealSense Fusion"];
     public ObservableCollection<string> ModeFilters { get; } = [All, "External", "Main body (internal)"];
     public ObservableCollection<string> ResultFilters { get; } = [All, "Valid", "Check / failed", "With known size"];
     public ObservableCollection<string> PeriodFilters { get; } = [All, "Today", "Last 7 days", "Last 30 days"];
@@ -225,7 +226,7 @@ public sealed partial class MeasurementLogViewModel : ObservableObject, IPageLif
                       $"{_filtered.Count(e => e.Known is not null)} with known size";
         if (string.IsNullOrEmpty(StatusMessage) || !IsBusy)
             StatusMessage = _log.LastError ?? (_log.Enabled
-                ? "Logging is ON: every measurement on Measurement Studio, Depth Anything V3 and DA V3 + RealSense Fusion is recorded here."
+                ? "Logging is ON: every Measurement Studio measurement (RealSense, Depth Anything V3, Fusion) is recorded here."
                 : "Logging is OFF: new measurements are not recorded. Switch it on above.");
     }
 

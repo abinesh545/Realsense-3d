@@ -9,8 +9,9 @@ using DimensioningStudio.Measurement;
 namespace DimensioningStudio.App.ViewModels;
 
 /// <summary>
-/// Image subtraction controls, shared by Measurement Studio and the 3D Viewer: capture the empty scene of every
-/// camera that is on, switch the subtraction on or off, clear it.
+/// Image subtraction controls, shared by Measurement Studio and the 3D Viewer: capture the empty scene (depth + colour)
+/// of every camera that is on — one capture for every method (RealSense, Depth Anything V3, Fusion) — switch the
+/// subtraction on or off, clear it.
 /// </summary>
 public sealed partial class BackgroundSubtractionViewModel : ObservableObject
 {
@@ -137,7 +138,10 @@ public sealed partial class BackgroundSubtractionViewModel : ObservableObject
         var missing = _cameraManager.ConnectedDevices.Keys.Where(s => !models.ContainsKey(s)).Select(Label).ToList();
         StatusText = missing.Count > 0
             ? $"No empty scene for {string.Join(", ", missing)}. Capture again with all cameras on."
-            : $"Empty scene: {string.Join(", ", models.Values.OrderBy(m => Label(m.SerialNumber)).Select(m => $"{Label(m.SerialNumber)} {m.CapturedUtc.ToLocalTime():dd MMM HH:mm}"))}";
+            : $"Empty scene: {string.Join(", ", models.Values.OrderBy(m => Label(m.SerialNumber)).Select(m => $"{Label(m.SerialNumber)} {m.CapturedUtc.ToLocalTime():dd MMM HH:mm}"))}" +
+              (models.Values.Any(m => !m.HasColor)
+                  ? ". Depth only (older capture): click Capture Empty Scene again so Depth Anything V3 and Fusion can use the colour image too."
+                  : ". Used by every method: RealSense, Depth Anything V3 and Fusion.");
     }
 
     private string Label(string serial) => _settingsService.Current.CameraLabelOf(serial);

@@ -16,8 +16,6 @@ public sealed partial class MainViewModel : ObservableObject
     public Viewer3DViewModel Viewer3DVm { get; }
     public MeasurementHistoryViewModel HistoryVm { get; }
     public SettingsViewModel SettingsVm { get; }
-    public DepthAnythingSectionViewModel DepthAnythingVm { get; }
-    public CollaborativeSectionViewModel CollaborativeVm { get; }
     public MeasurementLogViewModel MeasurementLogVm { get; }
 
     [ObservableProperty] private object _currentView;
@@ -35,13 +33,9 @@ public sealed partial class MainViewModel : ObservableObject
         Viewer3DViewModel viewer3DVm,
         MeasurementHistoryViewModel historyVm,
         SettingsViewModel settingsVm,
-        DepthAnythingSectionViewModel depthAnythingVm,
-        CollaborativeSectionViewModel collaborativeVm,
         MeasurementLogViewModel measurementLogVm)
     {
         MeasurementLogVm = measurementLogVm;
-        DepthAnythingVm = depthAnythingVm;
-        CollaborativeVm = collaborativeVm;
         _cameraManager = cameraManager;
         CameraManagementVm = cameraManagementVm;
         LiveVisionVm = liveVisionVm;
@@ -68,8 +62,8 @@ public sealed partial class MainViewModel : ObservableObject
             "LiveVision" => LiveVisionVm,
             "Calibration" => CalibrationVm,
             "MeasurementStudio" => MeasurementStudioVm,
-            "DepthAnything" => DepthAnythingVm,
-            "Collaborative" => CollaborativeVm,
+            // Depth Anything V3 and Fusion are methods of Measurement Studio (Measurement Method dropdown).
+            "DepthAnything" or "Collaborative" => MeasurementStudioVm,
             "Viewer3D" => Viewer3DVm,
             "History" => HistoryVm,
             "MeasurementLog" => MeasurementLogVm,

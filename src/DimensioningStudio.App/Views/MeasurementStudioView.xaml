@@ -14,7 +14,8 @@
                 <!-- Measurement method switch: single camera (unchanged) vs dual-camera fused -->
                 <Border Padding="10,5" CornerRadius="4" Background="{StaticResource BgElevatedBrush}" Margin="0,0,10,0"
                         BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1"
-                        ToolTip="{Binding DualCameraStatusText}">
+                        ToolTip="{Binding DualCameraStatusText}"
+                        Visibility="{Binding IsRealSenseMethod, Converter={StaticResource BoolToVis}}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="SINGLE" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0">
                             <TextBlock.Style>
@@ -50,7 +51,7 @@
                     <TextBlock Text="{Binding State}" FontSize="11" FontWeight="Bold"
                                Foreground="{StaticResource AccentCyanBrush}" />
                 </Border>
-                <Button Style="{StaticResource PrimaryButton}" Content="MEASURE" FontSize="13.5" Padding="24,9"
+                <Button Style="{StaticResource PrimaryButton}" Content="{Binding MeasureButtonText}" FontSize="13.5" Padding="20,9"
                         Command="{Binding MeasureCommand}" />
             </StackPanel>
             <StackPanel>
@@ -172,6 +173,29 @@
                 <!-- Operator Controls Strip -->
                 <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="14,12">
                     <StackPanel>
+                        <!-- Measurement method: how to capture and calculate -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="260" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Measurement Method" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,3" />
+                                <ComboBox ItemsSource="{Binding Methods}" SelectedItem="{Binding SelectedMethod}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvertBool}}"
+                                          AutomationProperties.Name="Measurement method" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+                                <StackPanel Visibility="{Binding IsDepthAnythingMethod, Converter={StaticResource BoolToVis}}" Margin="0,0,0,4">
+                                    <TextBlock Text="Depth Anything V3 metric scale" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                    <ComboBox ItemsSource="{Binding AnchorModes}" SelectedItem="{Binding SelectedAnchor}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding MethodDescription}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding MethodModelText}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                           Visibility="{Binding IsAiMethod, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Grid>
+
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -201,7 +225,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <Grid Margin="0,8,0,0">
+                        <Grid Margin="0,8,0,0" Visibility="{Binding IsRealSenseMethod, Converter={StaticResource BoolToVis}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="12" />
@@ -231,8 +255,9 @@
                             </TextBlock>
                         </Grid>
 
-                        <!-- Phase 6: Operator Boundary Correction -->
-                        <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                        <!-- Phase 6: Operator Boundary Correction (RealSense method) -->
+                        <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8"
+                                Visibility="{Binding IsRealSenseMethod, Converter={StaticResource BoolToVis}}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -271,7 +296,10 @@
                             <DockPanel Margin="0,0,0,8">
                                 <ToggleButton DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}" IsChecked="{Binding IsEnabled}"
                                               IsEnabled="{Binding HasBackground}" AutomationProperties.Name="Image subtraction" />
-                                <TextBlock Style="{StaticResource CardTitle}" Text="IMAGE SUBTRACTION" Margin="0" VerticalAlignment="Center" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="IMAGE SUBTRACTION" Margin="0" />
+                                    <TextBlock Text="One empty scene for RealSense, Depth Anything V3 and Fusion" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                </StackPanel>
                             </DockPanel>
                             <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
                             <UniformGrid Columns="2">
@@ -280,13 +308,88 @@
                             </UniformGrid>
                         </StackPanel>
                     </Border>
-                    <!-- Prominent L x W x H Card -->
+                    <!-- Results by method: each card keeps its latest result until that method measures again -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="RESULTS BY METHOD" />
+                            <TextBlock Text="Each method keeps its latest result until you measure again with that same method. Click Show to see a result in the panels, the overlay and the 3D viewer."
+                                       FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <ItemsControl ItemsSource="{Binding ResultCards}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="5" Padding="10,8" Margin="0,0,0,8" BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#12171E" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsFocused}" Value="True">
+                                                            <Setter Property="Background" Value="#0E2A3A" />
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentCyanBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Show" Command="{Binding ShowCommand}"
+                                                            Padding="10,3" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Top" />
+                                                    <Border DockPanel.Dock="Right" Padding="6,1" CornerRadius="3" VerticalAlignment="Top" Margin="6,2,0,0">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="#2B3646" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsValid}" Value="True">
+                                                                        <Setter Property="Background" Value="#0E3A2A" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding StatusText}" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    </Border>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" />
+                                                        <TextBlock FontSize="10" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap">
+                                                            <Run Text="{Binding Subtitle, Mode=OneWay}" />
+                                                            <Run Text="{Binding TimeText, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding EmptyText}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                           Visibility="{Binding HasResult, Converter={StaticResource InvertBoolToVis}}" />
+                                                <StackPanel Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}" Margin="0,6,0,0">
+                                                    <TextBlock Text="{Binding DimensionsText}" FontFamily="{StaticResource MonoFontFamily}" FontSize="19" FontWeight="Bold"
+                                                               Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding VolumeText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding MainBodyText}" FontSize="11" Foreground="{StaticResource StatusGoodBrush}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding CamerasText}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                                                    <Border Background="#0A0D12" CornerRadius="4" Margin="0,6,0,0" ClipToBounds="True"
+                                                            Visibility="{Binding HasDepthImage, Converter={StaticResource BoolToVis}}">
+                                                        <Image Source="{Binding DepthImage}" Stretch="Uniform" MaxHeight="130" />
+                                                    </Border>
+                                                    <ItemsControl ItemsSource="{Binding Details}" Margin="0,4,0,0">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Prominent L x W x H Card (the result shown: latest measured or picked with Show) -->
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,4">
                                 <TextBlock DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource TextMutedBrush}"
                                            Text="{Binding LiveDepthQualityText}" />
-                                <TextBlock Style="{StaticResource CardTitle}" Text="MEASURED DIMENSIONS" Margin="0" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="{Binding FocusedTitle}" Margin="0" />
                             </DockPanel>
                             <TextBlock Text="{Binding PrimaryModeLabel}" FontSize="10.5" FontWeight="SemiBold"
                                        Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,10" TextWrapping="Wrap" />

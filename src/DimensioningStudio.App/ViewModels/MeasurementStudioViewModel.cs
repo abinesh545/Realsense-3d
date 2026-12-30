@@ -15,6 +15,7 @@ using DimensioningStudio.Core.Data;
 using DimensioningStudio.Core.Measurement;
 using DimensioningStudio.Core.Vision;
 using DimensioningStudio.Measurement;
+using DimensioningStudio.Measurement.DepthAnything;
 using DimensioningStudio.Measurement.DualCamera;
 using DimensioningStudio.Measurement.Logging;
 using Microsoft.Win32;
@@ -46,6 +47,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     private readonly Action<string> _navigate;
     private readonly SavedCalibrationLoader? _calibrationLoader;
     private readonly IMeasurementLogService? _log;
+    private readonly DepthAnythingMeasurementService? _depthAnything;
+    private MethodResultCard? _focused;
 
     private readonly SemaphoreSlim _measureLock = new(1, 1);
     private readonly LiveFrameGate _liveGate = new(minIntervalMs: 66);
@@ -118,6 +121,56 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     ];
 
     public ObservableCollection<string> QualityWarnings { get; } = [];
+
+    // ------------------------------------------------------------------ measurement method (dropdown)
+
+    public ObservableCollection<StudioMethodOption> Methods { get; } =
+    [
+        new(StudioMethod.RealSense, "RealSense",
+            "RealSense stereo depth. Single camera or both cameras fused — use the SINGLE / DUAL CAMERA switch above."),
+        new(StudioMethod.DepthAnythingV3, "Depth Anything V3",
+            "Depth Anything V3 AI depth from each camera's colour image, scaled to millimetres and fused across the world-calibrated cameras."),
+        new(StudioMethod.Fusion, "Fusion (RealSense + Depth Anything V3)",
+            "Combined: RealSense metric depth, Depth Anything V3 edges and hole filling per pixel, then the best of RealSense / DA V3 / fusion per dimension.")
+    ];
+
+    public ObservableCollection<AnchorOption> AnchorModes { get; } =
+    [
+        new(DepthAnchorMode.Auto, "Auto (floor geometry, else RealSense)"),
+        new(DepthAnchorMode.FloorGeometry, "Floor geometry only (no RealSense depth)"),
+        new(DepthAnchorMode.RealSense, "RealSense depth anchors")
+    ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRealSenseMethod), nameof(IsDepthAnythingMethod), nameof(IsAiMethod), nameof(MethodDescription), nameof(MeasureButtonText), nameof(MethodModelText), nameof(MethodLabel))]
+    private StudioMethodOption _selectedMethod = null!;
+
+    [ObservableProperty] private AnchorOption _selectedAnchor = null!;
+
+    public bool IsRealSenseMethod => SelectedMethod.Method == StudioMethod.RealSense;
+    public bool IsDepthAnythingMethod => SelectedMethod.Method == StudioMethod.DepthAnythingV3;
+    public bool IsAiMethod => SelectedMethod.Method != StudioMethod.RealSense;
+    public string MethodDescription => SelectedMethod.Description;
+    public string MeasureButtonText => SelectedMethod.Method switch
+    {
+        StudioMethod.DepthAnythingV3 => "MEASURE · DA V3",
+        StudioMethod.Fusion => "MEASURE · FUSION",
+        _ => "MEASURE · REALSENSE"
+    };
+
+    /// <summary>Depth Anything V3 model status, shown when an AI method is selected.</summary>
+    public string MethodModelText => IsAiMethod
+        ? (_depthAnything is null ? "Depth Anything V3 is not available in this build." : _depthAnything.StatusText)
+        : string.Empty;
+
+    /// <summary>One card per method; each keeps its latest result until that method measures again.</summary>
+    public MethodResultCard RealSenseCard { get; }
+    public MethodResultCard DepthAnythingCard { get; }
+    public MethodResultCard FusionCard { get; }
+    public ObservableCollection<MethodResultCard> ResultCards { get; }
+
+    /// <summary>Title of the main dimensions card: which method's result the detail panels show.</summary>
+    [ObservableProperty] private string _focusedTitle = "MEASURED DIMENSIONS";
 
     [ObservableProperty] private MeasurementState _state = MeasurementState.Idle;
     [ObservableProperty] private bool _isBusy;
@@ -208,10 +261,16 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     public bool ShowSecondaryLive => IsDualCameraMode && !HasResultOverlay;
 
     public string SecondPreviewTitle => HasResultOverlay
-        ? (IsDualCameraMode ? "MEASURED OBJECT — ALL CAMERAS (FUSED)" : "MEASURED OBJECT (CAPTURE SNAPSHOT)")
+        ? (_focused is { Method: not StudioMethod.RealSense } fc ? $"MEASURED OBJECT — {fc.Title.ToUpperInvariant()}"
+            : IsDualCameraMode ? "MEASURED OBJECT — ALL CAMERAS (FUSED)" : "MEASURED OBJECT (CAPTURE SNAPSHOT)")
         : (IsDualCameraMode ? $"LIVE RGB — {SecondaryCameraLabel}" : "LIVE DEPTH VIEW");
 
-    public string MethodLabel => IsDualCameraMode ? "DUAL CAMERA (FUSED)" : "SINGLE CAMERA";
+    public string MethodLabel => SelectedMethod.Method switch
+    {
+        StudioMethod.DepthAnythingV3 => "DEPTH ANYTHING V3 — ALL WORLD-CALIBRATED CAMERAS",
+        StudioMethod.Fusion => "FUSION (REALSENSE + DEPTH ANYTHING V3) — ALL WORLD-CALIBRATED CAMERAS",
+        _ => IsDualCameraMode ? "REALSENSE — DUAL CAMERA (FUSED)" : "REALSENSE — SINGLE CAMERA"
+    };
 
     partial void OnHasResultOverlayChanged(bool value)
     {
@@ -234,8 +293,21 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         IBackgroundService? backgroundService = null,
         BackgroundSubtractionViewModel? background = null,
         SavedCalibrationLoader? calibrationLoader = null,
-        IMeasurementLogService? measurementLog = null)
+        IMeasurementLogService? measurementLog = null,
+        DepthAnythingMeasurementService? depthAnything = null)
     {
+        _depthAnything = depthAnything;
+        _selectedMethod = Methods[0];
+        _selectedAnchor = AnchorModes[0];
+        RealSenseCard = new MethodResultCard(StudioMethod.RealSense, "RealSense", "Stereo depth (single or dual camera)");
+        DepthAnythingCard = new MethodResultCard(StudioMethod.DepthAnythingV3, "Depth Anything V3", "AI depth from the colour image, metric-scaled");
+        FusionCard = new MethodResultCard(StudioMethod.Fusion, "Fusion", "RealSense + Depth Anything V3, best of each per dimension");
+        ResultCards = [RealSenseCard, DepthAnythingCard, FusionCard];
+        foreach (var card in ResultCards)
+        {
+            var c = card;
+            c.ShowCommand = new RelayCommand(() => Focus(c), () => c.HasResult && !IsBusy);
+        }
         _calibrationLoader = calibrationLoader;
         _log = measurementLog;
         _backgroundService = backgroundService;
@@ -493,6 +565,10 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             QualityWarnings.Insert(0, d);
         }
         if (drift.Count > 0) StatusMessage = drift[0];
+
+        StoreRealSense(outcome.Result, outcome.Display, outcome, captures[0].Frames,
+            string.Join(" + ", captures.Select(c => c.Label)) + " (dual camera fused)",
+            outcome.Summary is { } fs ? [$"{fs.CameraCount} cameras  •  {fs.BothCamerasPercentage:F0}% seen by both  •  model {fs.ModelName}"] : []);
     }
 
     private void ApplyFusedToUi(FusedVolumeSummary? f)
@@ -533,7 +609,24 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         IsAiSegmentationAvailable = _segmentationService.IsAiAvailable;
     }
 
-    partial void OnSelectedUnitChanged(DimensionUnit value) => RefreshFormattedOutputs();
+    partial void OnSelectedUnitChanged(DimensionUnit value)
+    {
+        RefreshFormattedOutputs();
+        foreach (var c in ResultCards) c.Refresh(value);
+    }
+
+    partial void OnSelectedMethodChanged(StudioMethodOption value)
+    {
+        if (value.Method != StudioMethod.RealSense) _depthAnything?.Configure(_settingsService.Current.DepthAnythingModelPath);
+        OnPropertyChanged(nameof(MethodModelText));
+        StatusMessage = value.Method switch
+        {
+            StudioMethod.DepthAnythingV3 => "Depth Anything V3 selected. Click MEASURE — the RealSense and Fusion results stay as they are.",
+            StudioMethod.Fusion => "Fusion selected. Click MEASURE — the RealSense and Depth Anything V3 results stay as they are.",
+            _ => "RealSense selected. Click MEASURE — the Depth Anything V3 and Fusion results stay as they are."
+        };
+        NotifyCommandStates();
+    }
 
     partial void OnSelectedModeChanged(MeasurementMode value)
     {
@@ -688,6 +781,12 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
 
             if (_calibrationLoader is not null) await _calibrationLoader.LoadMissingAsync();
 
+            if (SelectedMethod.Method != StudioMethod.RealSense)
+            {
+                await MeasureWithDepthAnythingAsync(SelectedMethod.Method == StudioMethod.Fusion);
+                return;
+            }
+
             if (IsDualCameraMode)
             {
                 await MeasureDualAsync(Math.Clamp(Math.Max(CaptureFrameCount, 8), 1, 15)); // the temporal filter wants a longer burst
@@ -786,7 +885,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     }
 
     private bool CanApplyCorrection() =>
-        !IsBusy && _correction.IsActive && (IsDualCameraMode ? IsDualCameraAvailable : _activeCalibration.ActiveProfile is not null);
+        !IsBusy && _correction.IsActive && IsRealSenseMethod && (IsDualCameraMode ? IsDualCameraAvailable : _activeCalibration.ActiveProfile is not null);
 
     private async Task ProcessFramesAsync(List<CapturedFrameSet> frames, bool reprocessed)
     {
@@ -868,6 +967,154 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             QualityWarnings.Insert(0, driftWarning);
             StatusMessage = driftWarning;
         }
+
+        StoreRealSense(result, null, null, [lastFrame],
+            $"{_settingsService.Current.CameraLabelOf(lastFrame.SerialNumber)} (single camera)",
+            [result.SegmentationBackend is { } seg ? $"Segmentation: {seg}" : "Rectangular box pipeline", $"Fit: {fitMode}"]);
+    }
+
+    // ------------------------------------------------------------------ per-method results
+
+    /// <summary>Keeps the RealSense result in its card (the page already shows it).</summary>
+    private void StoreRealSense(MeasurementResult result, LabeledPointCloud? display, FusedMeasurementOutcome? outcome,
+        IReadOnlyList<CapturedFrameSet> frames, string cameras, IEnumerable<string> details)
+    {
+        RealSenseCard.Set(result, display, outcome, ResultOverlayImage, frames, QualityWarnings.ToList(), details, null, cameras, StatusMessage, SelectedUnit);
+        MarkFocused(RealSenseCard);
+    }
+
+    /// <summary>Shows a method's stored result in the main panels, the overlay and the 3D viewer.</summary>
+    private void Focus(MethodResultCard card)
+    {
+        if (card.Result is not { } r) return;
+        _currentResult = r;
+        _lastFused = card.Outcome ?? _lastFused;
+        _activeMeasurement.SetActiveResult(r, card.Display);
+        ResultOverlayImage = card.Overlay;
+        HasResultOverlay = card.Overlay is not null;
+        ApplyResultToUi(r);
+        foreach (var n in card.Notes.Where(n => !QualityWarnings.Contains(n)).Reverse()) QualityWarnings.Insert(0, n);
+        if (!string.IsNullOrEmpty(card.Summary)) StatusMessage = card.Summary;
+        MarkFocused(card);
+        NotifyCommandStates();
+    }
+
+    private void MarkFocused(MethodResultCard card)
+    {
+        _focused = card;
+        foreach (var c in ResultCards) c.IsFocused = ReferenceEquals(c, card);
+        FocusedTitle = $"MEASURED DIMENSIONS — {card.Title.ToUpperInvariant()}";
+        OnPropertyChanged(nameof(SecondPreviewTitle));
+    }
+
+    /// <summary>Depth Anything V3 or Fusion: capture every world-calibrated camera, measure, keep the result in its card.</summary>
+    private async Task MeasureWithDepthAnythingAsync(bool fusion)
+    {
+        var card = fusion ? FusionCard : DepthAnythingCard;
+        string name = fusion ? "Fusion" : "Depth Anything V3";
+        if (_depthAnything is null)
+        {
+            Fail("Depth Anything V3 is not available in this build.");
+            return;
+        }
+        _depthAnything.Configure(_settingsService.Current.DepthAnythingModelPath);
+        OnPropertyChanged(nameof(MethodModelText));
+        if (!_depthAnything.IsAvailable)
+        {
+            Fail($"Cannot measure with {name}: {_depthAnything.StatusText}");
+            return;
+        }
+
+        var set = DualCameraSet();
+        if (set.Count == 0)
+        {
+            Fail($"Cannot measure with {name}: no connected camera has an ArUco world calibration. Run Master Calibration with the board visible to the cameras.");
+            return;
+        }
+
+        int n = Math.Clamp(Math.Max(CaptureFrameCount, 8), 1, 15);
+        State = MeasurementState.Capturing;
+        StatusMessage = $"{name}: capturing {n} frame(s) from {string.Join(" and ", set.Select(c => c.Label))}… keep the object still.";
+        var bursts = await Task.WhenAll(set.Select(c => FrameCapture.CaptureFromCameraAsync(_cameraManager, c.Serial, n, skipFrames: 4, TimeSpan.FromSeconds(10))));
+        var captures = new List<DualCameraCapture>();
+        var silent = new List<string>();
+        for (int i = 0; i < set.Count; i++)
+        {
+            if (bursts[i].Count == 0) silent.Add(set[i].Label);
+            else captures.Add(new DualCameraCapture(set[i].Serial, set[i].Label, bursts[i], set[i].Profile));
+        }
+        if (silent.Count > 0)
+        {
+            Fail($"Timed out waiting for frames from {string.Join(", ", silent)}. Check its USB connection (Camera Management), then measure again.");
+            return;
+        }
+
+        State = MeasurementState.Processing;
+        string category = SelectedCategory;
+        var mode = SelectedMode;
+        var anchor = SelectedAnchor.Mode;
+        var settings = _settingsService.Current;
+        var region = _regionService?.Region is { Enabled: true } rg ? rg : null;
+        Func<string, BackgroundModel?>? backgroundFor = _backgroundService is { Enabled: true } bs ? bs.ActiveFor : null;
+        StatusMessage = fusion
+            ? $"Fusion: running Depth Anything V3 on {captures.Count} camera(s), fusing it with RealSense per pixel and choosing the best of each dimension…"
+            : $"Depth Anything V3: running on {captures.Count} camera(s), scaling to millimetres and fusing the cameras…";
+        string cameras = string.Join(" + ", captures.Select(c => c.Label));
+        var logCtx = new MeasurementLogContext(
+            fusion ? "Measurement Studio — Fusion" : "Measurement Studio — Depth Anything V3", category, mode,
+            captures.Select(c => (c.SerialNumber, c.Label, (CalibrationProfile?)c.Calibration)).ToList(),
+            n, backgroundFor is not null, region,
+            DepthAnchorMode: fusion ? "RealSense depth (pixel fusion)" : SelectedAnchor.Label,
+            DepthAnythingModel: _depthAnything.ResolvedModelPath is { } mp ? Path.GetFileName(mp) : null);
+
+        if (fusion)
+        {
+            var o = await Task.Run(() => _depthAnything.MeasureCollaborative(captures, category, mode, settings, region, backgroundFor: backgroundFor));
+            var r = o.Fused.Result with
+            {
+                LengthMm = o.Final[0].ValueMm,
+                WidthMm = o.Final[1].ValueMm,
+                HeightMm = o.Final[2].ValueMm,
+                IsValid = o.FinalIsValid
+            };
+            var details = new List<string>();
+            foreach (var d in o.Final) details.Add($"{d.Name}: {d.ValueMm:F0} mm from {d.Source} — {d.Reason}");
+            if (o.RealSenseOnly is { } rso) details.Add($"RealSense only: {rso.Result.LengthMm:F0} × {rso.Result.WidthMm:F0} × {rso.Result.HeightMm:F0} mm ({(rso.Result.IsValid ? "valid" : "check")})");
+            if (o.DepthAnythingOnly is { } dao) details.Add($"Depth Anything V3 only: {dao.Result.LengthMm:F0} × {dao.Result.WidthMm:F0} × {dao.Result.HeightMm:F0} mm ({(dao.Result.IsValid ? "valid" : "check")})");
+            details.Add($"Pixel fusion: {o.Fused.Result.LengthMm:F0} × {o.Fused.Result.WidthMm:F0} × {o.Fused.Result.HeightMm:F0} mm");
+            foreach (var c in o.Cameras)
+                details.Add(c.Fusion is { } st
+                    ? $"{c.Label}: {st.AgreementPercentage:F0}% RealSense confirmed • {st.EdgePixelsReplaced:N0} edge px re-cut • {st.HolesFilled:N0} holes filled • DA V3 {c.InferenceMs / 1000:F1} s"
+                    : $"{c.Label}: RealSense only — {c.Alignment.Failure}");
+            details.AddRange(o.Findings);
+            if (o.Fused.Summary is { BackgroundApplied: true } bf) details.Add($"Image subtraction: {bf.BackgroundPointsRemoved:N0} empty-scene points ignored.");
+            string summary = $"Fusion result: {r.LengthMm:F0} × {r.WidthMm:F0} × {r.HeightMm:F0} mm, box {o.FinalBoxVolumeLitres:F1} L" +
+                             (o.Fused.Summary is { } f ? $", occupied {f.OccupiedVolumeLitres:F1} L." : ".") +
+                             " The RealSense and Depth Anything V3 results are unchanged.";
+            card.Set(r, o.Fused.Display, o.Fused, ToBitmap(o.Overlay), captures[0].Frames, [], details, ToBitmap(o.SourceMap), cameras, summary, SelectedUnit);
+            Focus(card);
+            _log?.Log(() => MeasurementLogBuilder.FromCombined(logCtx, o));
+        }
+        else
+        {
+            var o = await Task.Run(() => _depthAnything.MeasureDepthAnything(captures, category, mode, settings, anchor, region, backgroundFor));
+            var r = o.Measurement.Result;
+            var details = new List<string> { $"Metric scale: {SelectedAnchor.Label}" };
+            foreach (var c in o.Cameras)
+            {
+                var a = c.Alignment;
+                details.Add(a.Ok
+                    ? $"{c.Label}: {c.InferenceMs / 1000:F1} s at {c.InputWidth}×{c.InputHeight} • {a.Description} • fit error {a.MedianAbsErrorMm:F1} mm ({a.MedianRelErrorPct:F1}%)"
+                    : $"{c.Label}: not used — {a.Failure}");
+            }
+            if (o.Measurement.Summary is { BackgroundApplied: true } bf) details.Add($"Image subtraction: {bf.BackgroundPointsRemoved:N0} empty-scene points ignored.");
+            string summary = $"Depth Anything V3 result: {r.LengthMm:F0} × {r.WidthMm:F0} × {r.HeightMm:F0} mm" +
+                             (o.Measurement.Summary is { } f ? $", box {f.BoxVolumeLitres:F1} L, occupied {f.OccupiedVolumeLitres:F1} L." : ".") +
+                             " The RealSense and Fusion results are unchanged.";
+            card.Set(r, o.Measurement.Display, o.Measurement, ToBitmap(o.Overlay), captures[0].Frames, [], details, ToBitmap(o.DepthImage), cameras, summary, SelectedUnit);
+            Focus(card);
+            _log?.Log(() => MeasurementLogBuilder.FromDepthAnything(logCtx, o, realSense: null));
+        }
     }
 
     private static WriteableBitmap ToBitmap(DimensioningStudio.Vision.Aruco.BgraImage image)
@@ -895,7 +1142,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         Directory.CreateDirectory(cloudDir);
 
         string id = result.MeasurementId.ToString("N");
-        var frames = _lastCapturedFrames.ToList();
+        var frames = (_focused is { Frames.Count: > 0 } fc ? fc.Frames : _lastCapturedFrames).ToList();
+        var shownFused = _focused is { Outcome: not null } fo ? fo.Outcome : _lastFused;
         string? rgbPath = null, depthPath = null, cloudPath = null;
 
         try
@@ -926,7 +1174,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
 
         try
         {
-            if (result.IsDualCamera && _lastFused is { ObjectPointsWorld.Length: > 0 } fused)
+            if (result.IsDualCamera && shownFused is { ObjectPointsWorld.Length: > 0 } fused)
             {
                 cloudPath = Path.Combine(cloudDir, $"{id}-fused-world.ply");
                 string path = cloudPath;
@@ -958,6 +1206,9 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     [RelayCommand(CanExecute = nameof(CanClear))]
     private void ClearMeasurement()
     {
+        foreach (var c in ResultCards) c.Clear();
+        _focused = null;
+        FocusedTitle = "MEASURED DIMENSIONS";
         _currentResult = null;
         _lastCapturedFrames = [];
         _lastDualCaptures = [];
@@ -1342,6 +1593,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
 
     private void NotifyCommandStates()
     {
+        foreach (var c in ResultCards) (c.ShowCommand as RelayCommand)?.NotifyCanExecuteChanged();
         MeasureCommand.NotifyCanExecuteChanged();
         ApplyCorrectionCommand.NotifyCanExecuteChanged();
         SaveMeasurementCommand.NotifyCanExecuteChanged();

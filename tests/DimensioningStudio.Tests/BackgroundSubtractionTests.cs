@@ -127,3 +127,94 @@ public class BackgroundSubtractionTests
         }
     }
 }
+
+/// <summary>Colour + depth image subtraction for Depth Anything V3 / Fusion views (pixels RealSense cannot judge).</summary>
+public class ColorImageSubtractionTests
+{
+    private const int W = 80, H = 60;
+
+    /// <summary>Frame with BGR colour aligned to depth.</summary>
+    private static CapturedFrameSet Frame(Func<int, int, int> depthMm, Func<int, int, (byte R, byte G, byte B)> rgb)
+    {
+        var intr = new CameraIntrinsics(W, H, 60f, 60f, W / 2f, H / 2f, "none", []);
+        var depth = new ushort[W * H];
+        var color = new byte[W * H * 3];
+        for (int y = 0; y < H; y++)
+        {
+            for (int x = 0; x < W; x++)
+            {
+                int i = (y * W) + x;
+                depth[i] = (ushort)depthMm(x, y);
+                var (r, g, b) = rgb(x, y);
+                color[(i * 3) + 0] = b; color[(i * 3) + 1] = g; color[(i * 3) + 2] = r;
+            }
+        }
+        return new CapturedFrameSet
+        {
+            SerialNumber = "S1", SourceKind = CameraSourceKind.Simulated, FrameNumber = 1, TimestampUtc = DateTimeOffset.UtcNow,
+            ColorData = color, ColorWidth = W, ColorHeight = H, ColorStride = W * 3, ColorFormat = CameraPixelFormat.Bgr24,
+            DepthData = depth, DepthWidth = W, DepthHeight = H, DepthScaleMeters = 0.001f, IsDepthAlignedToColor = true,
+            ColorIntrinsics = intr, DepthIntrinsics = intr, Quality = DepthQualityMetrics.Empty, MeasuredFps = 30
+        };
+    }
+
+    // Empty scene: grey floor at 1 m, a dark cable region (x < 20) where RealSense never has depth.
+    private static bool Cable(int x, int _) => x < 20;
+    private static bool Bag(int x, int y) => x is >= 40 and < 60 && y is >= 20 and < 40;
+    private static (byte, byte, byte) SceneColor(int x, int y) => Cable(x, y) ? ((byte)20, (byte)20, (byte)25) : ((byte)150, (byte)150, (byte)140);
+
+    private static BackgroundModel EmptyScene() =>
+        BackgroundModel.Build(Enumerable.Range(0, 8).Select(_ => Frame((x, y) => Cable(x, y) ? 0 : 1000, SceneColor)).ToList());
+
+    [Fact]
+    public void Empty_scene_stores_its_colour_and_survives_save_and_load()
+    {
+        var m = EmptyScene();
+        Assert.True(m.HasColor);
+        Assert.Equal(150, m.MedianColorRgb![(30 * W + 30) * 3]);
+        string path = Path.Combine(Path.GetTempPath(), $"bg_{Guid.NewGuid():N}.bg");
+        try
+        {
+            m.Save(path);
+            var back = BackgroundModel.Load(path);
+            Assert.Equal(m.MedianColorRgb, back.MedianColorRgb);
+            Assert.Equal(m.MedianDepth, back.MedianDepth);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Pixels_without_RealSense_depth_are_judged_by_colour()
+    {
+        var model = EmptyScene();
+        // Now: a red bag at 0.8 m; the camera's auto exposure made everything 25 % brighter. RealSense still has no
+        // depth on the cable and loses the bag's dark corner; Depth Anything V3 gives depth everywhere.
+        bool Corner(int x, int y) => x is >= 40 and < 46 && y is >= 20 and < 26;
+        (byte, byte, byte) Bright((byte R, byte G, byte B) c) => ((byte)Math.Min(255, c.R * 1.25), (byte)Math.Min(255, c.G * 1.25), (byte)Math.Min(255, c.B * 1.25));
+        var now = Frame((x, y) => Cable(x, y) || Corner(x, y) ? 0 : Bag(x, y) ? 800 : 1000,
+                        (x, y) => Bright(Bag(x, y) ? ((byte)170, (byte)30, (byte)30) : SceneColor(x, y)));
+        var rs = new float[W * H];
+        var da = new float[W * H];
+        for (int i = 0; i < rs.Length; i++)
+        {
+            int x = i % W, y = i / W;
+            rs[i] = now.DepthData[i] * 0.001f;
+            da[i] = Bag(x, y) ? 0.8f : Cable(x, y) ? 0.97f : 1.0f; // DA depth on the cable is slightly off
+        }
+
+        var match = BackgroundSubtractor.MatchWithColor(model, rs, da, now, W, H);
+        Assert.True(match.IsUsable);
+        for (int y = 0; y < H; y++)
+        {
+            for (int x = 0; x < W; x++)
+            {
+                bool background = match.Mask[(y * W) + x];
+                Assert.True(Bag(x, y) ? !background : background, $"pixel {x},{y}: background={background}");
+            }
+        }
+
+        // Depth-only subtraction (what the Depth Anything pages had): the cable survives as foreground.
+        var depthOnly = BackgroundSubtractor.Match(model, da, W, H);
+        Assert.Contains(Enumerable.Range(0, W * H), i => Cable(i % W, i / W) && !depthOnly.Mask[i]);
+    }
+}

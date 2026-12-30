@@ -22,12 +22,6 @@
         <DataTemplate DataType="{x:Type vm:MeasurementStudioViewModel}">
             <views:MeasurementStudioView />
         </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:DepthAnythingSectionViewModel}">
-            <views:DepthAnythingSectionView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:CollaborativeSectionViewModel}">
-            <views:DepthAnythingSectionView />
-        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:Viewer3DViewModel}">
             <views:Viewer3DView />
         </DataTemplate>
@@ -154,12 +148,6 @@
                         <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Measurement Studio"
                                      IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=MeasurementStudio, Mode=OneWay}"
                                      Command="{Binding NavigateCommand}" CommandParameter="MeasurementStudio" />
-                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Depth Anything V3"
-                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=DepthAnything, Mode=OneWay}"
-                                     Command="{Binding NavigateCommand}" CommandParameter="DepthAnything" />
-                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="DA V3 + RealSense Fusion"
-                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=Collaborative, Mode=OneWay}"
-                                     Command="{Binding NavigateCommand}" CommandParameter="Collaborative" />
                         <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="3D Viewer"
                                      IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=Viewer3D, Mode=OneWay}"
                                      Command="{Binding NavigateCommand}" CommandParameter="Viewer3D" />

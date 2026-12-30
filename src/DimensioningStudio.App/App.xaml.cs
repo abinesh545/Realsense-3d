@@ -194,7 +194,7 @@ public partial class App : Application
         try
         {
             var mainVm = (MainViewModel)MainWindow!.DataContext;
-            string[] pages = ["CameraManagement", "LiveVision", "Calibration", "MeasurementStudio", "DepthAnything", "Collaborative", "Viewer3D", "History", "Settings", "Calibration", "MeasurementStudio"];
+            string[] pages = ["CameraManagement", "LiveVision", "Calibration", "MeasurementStudio", "MeasurementLog", "Viewer3D", "History", "Settings", "Calibration", "MeasurementStudio"];
             foreach (string page in pages)
             {
                 mainVm.Navigate(page);
@@ -691,10 +691,10 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Live check of the Depth Anything sections (--e2e-depth-anything [--category X] [--e2e-shots dir]): turns both
-    /// cameras on, uses each camera's latest saved ArUco world calibration, measures the object in view with
-    /// Section 2 (Depth Anything only, Auto anchor) and Section 3 (Depth Anything + RealSense), logs everything with
-    /// the "DAE2E" tag. Exit code 0 = both sections produced a result.
+    /// Live check of the Measurement Studio methods (--e2e-depth-anything [--category X] [--e2e-shots dir]): turns both
+    /// cameras on, uses each camera's latest saved ArUco world calibration, measures the object in view with every
+    /// method of the Measurement Method dropdown (RealSense, Depth Anything V3, Fusion), logs everything with
+    /// the "DAE2E" tag. Exit code 0 = every Measurement Studio method (RealSense, DA V3, Fusion) produced a result.
     /// </summary>
     private async Task RunDepthAnythingTestAsync(ICameraManager cameraManager, MainViewModel mainVm, string? category)
     {
@@ -740,30 +740,31 @@ public partial class App : Application
             }
 
             bool ok = true;
-            foreach (var (page, vm) in new (string, DepthAnythingSectionViewModelBase)[] { ("DepthAnything", mainVm.DepthAnythingVm), ("Collaborative", mainVm.CollaborativeVm) })
+            var studio = mainVm.MeasurementStudioVm;
+            mainVm.Navigate("MeasurementStudio");
+            await Task.Delay(2500);
+            studio.SelectedCategory = category ?? "Box / Package";
+            foreach (var option in studio.Methods)
             {
-                mainVm.Navigate(page);
-                await Task.Delay(2500);
-                vm.SelectedCategory = category ?? "Box / Package";
-                Log.Information("DAE2E: {Page}: ready={Ready} model={Model} | {Cams} | {Status}", page, vm.IsReady, vm.IsModelAvailable, vm.CameraSetText, vm.ModelStatusText);
+                studio.SelectedMethod = option;
+                string page = option.Method.ToString();
+                Log.Information("DAE2E: {Page}: {Model} | {Status}", page, studio.MethodModelText, studio.StatusMessage);
                 SaveWindowSnapshot($"dae2e_{page}_live.png");
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                await vm.MeasureCommand.ExecuteAsync(null);
-                Log.Information("DAE2E: {Page}: took {Ms} ms | state {State} | {Status}", page, sw.ElapsedMilliseconds, vm.State, vm.StatusMessage);
-                Log.Information("DAE2E: {Page}: L {L} W {W} H {H} {U} | box {Box} | envelope {Env} | occupied {Occ} | valid {V}",
-                    page, vm.LengthText, vm.WidthText, vm.HeightText, vm.UnitSuffix, vm.BoxVolumeText, vm.EnvelopeVolumeText, vm.OccupiedVolumeText, vm.IsResultValid);
-                foreach (var row in vm.Comparison)
-                    Log.Information("DAE2E: {Page}: row {M}: {L} x {W} x {H} | {Vol} | {S}", page, row.Method, row.Length, row.Width, row.Height, row.Volume, row.Status);
-                foreach (var c in vm.CameraReports) Log.Information("DAE2E: {Page}: camera {C}", page, c);
-                foreach (var f in vm.Findings) Log.Information("DAE2E: {Page}: finding {F}", page, f);
-                foreach (var w in vm.Warnings) Log.Information("DAE2E: {Page}: warning {W}", page, w);
-                if (vm.IsCollaborative) Log.Information("DAE2E: sources L [{L}] W [{W}] H [{H}]", vm.LengthSource, vm.WidthSource, vm.HeightSource);
-                ok &= vm.HasResult;
+                await studio.MeasureCommand.ExecuteAsync(null);
+                var card = studio.ResultCards.First(c => c.Method == option.Method);
+                Log.Information("DAE2E: {Page}: took {Ms} ms | state {State} | {Status}", page, sw.ElapsedMilliseconds, studio.State, studio.StatusMessage);
+                Log.Information("DAE2E: {Page}: {Dims} | {Vol} | {MainBody} | {Valid} | {Cams}", page, card.DimensionsText, card.VolumeText, card.MainBodyText, card.StatusText, card.CamerasText);
+                foreach (var d in card.Details) Log.Information("DAE2E: {Page}: detail {D}", page, d);
+                foreach (var w in studio.QualityWarnings) Log.Information("DAE2E: {Page}: warning {W}", page, w);
+                ok &= card.HasResult;
                 await Task.Delay(1200);
                 SaveWindowSnapshot($"dae2e_{page}_result.png");
-                SaveBitmapForE2E(vm.ResultOverlayImage, $"dae2e_{page}_overlay.png");
-                SaveBitmapForE2E(vm.DepthImage, $"dae2e_{page}_depth.png");
+                SaveBitmapForE2E(studio.ResultOverlayImage, $"dae2e_{page}_overlay.png");
+                SaveBitmapForE2E(card.DepthImage, $"dae2e_{page}_depth.png");
             }
+            // Every method keeps its own result.
+            foreach (var c in studio.ResultCards) Log.Information("DAE2E: kept {Title}: {Dims} ({Status})", c.Title, c.DimensionsText, c.StatusText);
             exitCode = ok ? 0 : 1;
             Log.Information(ok ? "DAE2E PASSED" : "DAE2E FAILED");
         }
@@ -989,31 +990,10 @@ public partial class App : Application
             sp.GetRequiredService<IBackgroundService>(),
             sp.GetRequiredService<BackgroundSubtractionViewModel>(),
             sp.GetRequiredService<SavedCalibrationLoader>(),
-            sp.GetRequiredService<IMeasurementLogService>()));
-        // Depth Anything V3 (DA3) sections (section 2: DA V3 only, section 3: DA V3 + RealSense), both with image subtraction.
+            sp.GetRequiredService<IMeasurementLogService>(),
+            sp.GetRequiredService<DepthAnythingMeasurementService>()));
+        // Depth Anything V3 (DA3): the Depth Anything V3 and Fusion methods of Measurement Studio.
         services.AddSingleton(_ => new DepthAnythingMeasurementService(settingsService.Current.DepthAnythingModelPath));
-        services.AddSingleton(sp => new DepthAnythingSectionViewModel(
-            sp.GetRequiredService<ICameraManager>(),
-            sp.GetRequiredService<IActiveCalibrationService>(),
-            sp.GetRequiredService<IActiveMeasurementService>(),
-            sp.GetRequiredService<ISettingsService>(),
-            sp.GetRequiredService<DepthAnythingMeasurementService>(),
-            page => sp.GetRequiredService<MainViewModel>().Navigate(page),
-            sp.GetRequiredService<IMeasurementRegionService>(),
-            sp.GetRequiredService<IBackgroundService>(),
-            sp.GetRequiredService<BackgroundSubtractionViewModel>(),
-            sp.GetRequiredService<IMeasurementLogService>()));
-        services.AddSingleton(sp => new CollaborativeSectionViewModel(
-            sp.GetRequiredService<ICameraManager>(),
-            sp.GetRequiredService<IActiveCalibrationService>(),
-            sp.GetRequiredService<IActiveMeasurementService>(),
-            sp.GetRequiredService<ISettingsService>(),
-            sp.GetRequiredService<DepthAnythingMeasurementService>(),
-            page => sp.GetRequiredService<MainViewModel>().Navigate(page),
-            sp.GetRequiredService<IMeasurementRegionService>(),
-            sp.GetRequiredService<IBackgroundService>(),
-            sp.GetRequiredService<BackgroundSubtractionViewModel>(),
-            sp.GetRequiredService<IMeasurementLogService>()));
         services.AddSingleton(sp => new MeasurementHistoryViewModel(
             sp.GetRequiredService<IMeasurementRepository>(),
             sp.GetRequiredService<ICalibrationRepository>(),
@@ -1030,8 +1010,6 @@ public partial class App : Application
             sp.GetRequiredService<Viewer3DViewModel>(),
             sp.GetRequiredService<MeasurementHistoryViewModel>(),
             sp.GetRequiredService<SettingsViewModel>(),
-            sp.GetRequiredService<DepthAnythingSectionViewModel>(),
-            sp.GetRequiredService<CollaborativeSectionViewModel>(),
             sp.GetRequiredService<MeasurementLogViewModel>()));
 
         services.AddSingleton<MainWindow>();

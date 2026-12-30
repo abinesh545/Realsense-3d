@@ -260,8 +260,7 @@ public sealed class MeasurementLogTests : IDisposable
 
         var d = MeasurementLogBuilder.FromDepthAnything(Context("Depth Anything V3"), da, realSense: null);
         Assert.Equal(LoggedMethod.DepthAnythingV3, d.Entry.Primary!.Method);
-        var rs = d.Entry.Method(LoggedMethod.RealSense)!;
-        Assert.False(rs.Succeeded);                 // reference failed → recorded as failed, not missing
+        Assert.Null(d.Entry.Method(LoggedMethod.RealSense)); // DA V3 measured on its own: no RealSense row
         Assert.Single(d.Clouds);
         Assert.Equal("Auto", d.Entry.DepthAnchorMode);
         Assert.Equal("External", d.Entry.MeasurementMode);

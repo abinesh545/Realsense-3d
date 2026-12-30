@@ -51,6 +51,7 @@ public sealed class LogEntryRow
         LoggedMethod.RealSense => "RS",
         LoggedMethod.DepthAnythingV3 => "DA V3",
         LoggedMethod.Combined => "Combined",
+        LoggedMethod.Silhouette => "Silhouette",
         _ => "Final"
     };
 }
@@ -99,7 +100,7 @@ public sealed partial class MeasurementLogViewModel : ObservableObject, IPageLif
     public ObservableCollection<string> CategoryFilters { get; } =
         [All, "Box / Package", "Suitcase / Luggage", "Trolley Bag", "Backpack", "Handbag", "Duffel Bag", "Trolley / Cart", "Irregular Object"];
     public ObservableCollection<string> PageFilters { get; } =
-        [All, "Measurement Studio (single camera)", "Measurement Studio (dual camera)", "Measurement Studio — Depth Anything V3", "Measurement Studio — Fusion",
+        [All, "Measurement Studio (single camera)", "Measurement Studio (dual camera)", "Measurement Studio — Depth Anything V3", "Measurement Studio — Fusion", "Measurement Studio — Silhouette",
          "Depth Anything V3", "DA V3 + RealSense Fusion"];
     public ObservableCollection<string> ModeFilters { get; } = [All, "External", "Main body (internal)"];
     public ObservableCollection<string> ResultFilters { get; } = [All, "Valid", "Check / failed", "With known size"];
@@ -226,7 +227,7 @@ public sealed partial class MeasurementLogViewModel : ObservableObject, IPageLif
                       $"{_filtered.Count(e => e.Known is not null)} with known size";
         if (string.IsNullOrEmpty(StatusMessage) || !IsBusy)
             StatusMessage = _log.LastError ?? (_log.Enabled
-                ? "Logging is ON: every Measurement Studio measurement (RealSense, Depth Anything V3, Fusion) is recorded here."
+                ? "Logging is ON: every Measurement Studio measurement (RealSense, Depth Anything V3, Fusion, Silhouette) is recorded here."
                 : "Logging is OFF: new measurements are not recorded. Switch it on above.");
     }
 
@@ -335,6 +336,15 @@ public sealed partial class MeasurementLogViewModel : ObservableObject, IPageLif
             ]));
         }
 
+        foreach (var sc in e.Silhouette)
+        {
+            SelectedDepthAnything.Add(new LogKeyValueGroup($"{sc.Label} (Silhouette)",
+            [
+                new("Outline", $"{sc.SilhouettePercentage:F1}% of the image{(sc.TouchesImageBorder ? " — touches the image edge" : string.Empty)}"),
+                new("Depth", $"{sc.RealSensePixels:N0} px RealSense  •  {sc.HullFilledPixels:N0} px filled from the hull  •  colour {(sc.UsedColor ? "used" : "not available")}"),
+                new("Hull", $"{sc.HullVoxels:N0} voxels of {sc.VoxelSizeMm:F1} mm  •  {sc.HullVolumeLitres:F2} L"),
+            ]));
+        }
         foreach (var d in e.DepthAnything)
         {
             var items = new List<LogKeyValue>

@@ -51,7 +51,7 @@ public static class MeasurementLogExporter
     private static List<LogColumn<MeasurementLogEntry>> BuildSummaryColumns()
     {
         var cols = EntryColumns<MeasurementLogEntry>(x => x).ToList();
-        foreach (var (method, label) in new[] { (LoggedMethod.RealSense, "RealSense"), (LoggedMethod.DepthAnythingV3, "DA V3"), (LoggedMethod.Combined, "Combined"), (LoggedMethod.CombinedFinal, "Combined final") })
+        foreach (var (method, label) in new[] { (LoggedMethod.RealSense, "RealSense"), (LoggedMethod.DepthAnythingV3, "DA V3"), (LoggedMethod.Combined, "Combined"), (LoggedMethod.CombinedFinal, "Combined final"), (LoggedMethod.Silhouette, "Silhouette") })
         {
             cols.Add(new($"{label} L (mm)", r => r.Method(method) is { Succeeded: true } m ? m.LengthMm : null, "0.0"));
             cols.Add(new($"{label} W (mm)", r => r.Method(method) is { Succeeded: true } m ? m.WidthMm : null, "0.0"));
@@ -249,6 +249,26 @@ public static class MeasurementLogExporter
         new("DA edge pixels", r => r.D.DepthAnythingEdgePixels),
     ];
 
+    public sealed record SilRow(MeasurementLogEntry Entry, SilhouetteCameraLog S);
+
+    public static readonly IReadOnlyList<LogColumn<SilRow>> SilhouetteColumns =
+    [
+        .. EntryColumns<SilRow>(x => x.Entry),
+        new("Camera", r => r.S.Label),
+        new("Serial", r => r.S.SerialNumber),
+        new("Outline (% of image)", r => r.S.SilhouettePercentage, "0.0"),
+        new("RealSense depth pixels", r => r.S.RealSensePixels),
+        new("Pixels filled from hull", r => r.S.HullFilledPixels),
+        new("Colour used", r => r.S.UsedColor ? "yes" : "no (depth only)"),
+        new("Object touches image edge", r => r.S.TouchesImageBorder ? "yes" : "no"),
+        new("Voxel size (mm)", r => r.S.VoxelSizeMm, "0.0"),
+        new("Hull voxels", r => r.S.HullVoxels),
+        new("Hull volume (L)", r => r.S.HullVolumeLitres, "0.00"),
+    ];
+
+    public static List<SilRow> SilRows(IEnumerable<MeasurementLogEntry> entries) =>
+        entries.SelectMany(e => e.Silhouette.Select(s => new SilRow(e, s))).ToList();
+
     public static readonly IReadOnlyList<LogColumn<TextRow>> TextColumns =
     [
         .. EntryColumns<TextRow>(x => x.Entry),
@@ -380,6 +400,7 @@ public static class MeasurementLogExporter
         Write(Path.Combine(dir, $"{stem}_calibration.csv"), CalibrationColumns, CameraRows(entries));
         Write(Path.Combine(dir, $"{stem}_camera_distances.csv"), PairColumns, PairRows(entries));
         Write(Path.Combine(dir, $"{stem}_depth_anything_v3.csv"), DepthAnythingColumns, DaRows(entries));
+        Write(Path.Combine(dir, $"{stem}_silhouette.csv"), SilhouetteColumns, SilRows(entries));
         Write(Path.Combine(dir, $"{stem}_warnings.csv"), TextColumns, TextRows(entries));
         Write(Path.Combine(dir, $"{stem}_statistics.csv"), StatisticsColumns, Statistics(entries));
 
@@ -446,6 +467,7 @@ public static class MeasurementLogExporter
         AddSheet(wb, "ArUco Calibration", CalibrationColumns, CameraRows(entries));
         AddSheet(wb, "Camera Distances", PairColumns, PairRows(entries));
         AddSheet(wb, "Depth Anything V3", DepthAnythingColumns, DaRows(entries));
+        AddSheet(wb, "Silhouette", SilhouetteColumns, SilRows(entries));
         AddSheet(wb, "Warnings & Findings", TextColumns, TextRows(entries));
 
         var index = new List<(MeasurementLogEntry E, MethodLogRecord M, string? Path)>();
@@ -500,6 +522,7 @@ public static class MeasurementLogExporter
         LoggedMethod.RealSense => "RS",
         LoggedMethod.DepthAnythingV3 => "DA3",
         LoggedMethod.Combined => "COMB",
+        LoggedMethod.Silhouette => "SIL",
         _ => "FINAL"
     };
 

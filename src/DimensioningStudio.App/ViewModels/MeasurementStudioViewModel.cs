@@ -18,6 +18,7 @@ using DimensioningStudio.Measurement;
 using DimensioningStudio.Measurement.DepthAnything;
 using DimensioningStudio.Measurement.DualCamera;
 using DimensioningStudio.Measurement.Logging;
+using DimensioningStudio.Measurement.Silhouette;
 using Microsoft.Win32;
 
 namespace DimensioningStudio.App.ViewModels;
@@ -131,7 +132,9 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         new(StudioMethod.DepthAnythingV3, "Depth Anything V3",
             "Depth Anything V3 AI depth from each camera's colour image, scaled to millimetres and fused across the world-calibrated cameras."),
         new(StudioMethod.Fusion, "Fusion (RealSense + Depth Anything V3)",
-            "Combined: RealSense metric depth, Depth Anything V3 edges and hole filling per pixel, then the best of RealSense / DA V3 / fusion per dimension.")
+            "Combined: RealSense metric depth, Depth Anything V3 edges and hole filling per pixel, then the best of RealSense / DA V3 / fusion per dimension."),
+        new(StudioMethod.Silhouette, "Silhouette (visual hull)",
+            "The object's outline in every camera, cut out against the empty scene and intersected in 3D, trimmed by RealSense free space. Measures black and shiny bags RealSense cannot see. Needs the empty scene and both world-calibrated cameras; the bag must be fully visible in both.")
     ];
 
     public ObservableCollection<AnchorOption> AnchorModes { get; } =
@@ -142,19 +145,21 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     ];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRealSenseMethod), nameof(IsDepthAnythingMethod), nameof(IsAiMethod), nameof(MethodDescription), nameof(MeasureButtonText), nameof(MethodModelText), nameof(MethodLabel))]
+    [NotifyPropertyChangedFor(nameof(IsRealSenseMethod), nameof(IsDepthAnythingMethod), nameof(IsAiMethod), nameof(IsSilhouetteMethod), nameof(MethodDescription), nameof(MeasureButtonText), nameof(MethodModelText), nameof(MethodLabel))]
     private StudioMethodOption _selectedMethod = null!;
 
     [ObservableProperty] private AnchorOption _selectedAnchor = null!;
 
     public bool IsRealSenseMethod => SelectedMethod.Method == StudioMethod.RealSense;
     public bool IsDepthAnythingMethod => SelectedMethod.Method == StudioMethod.DepthAnythingV3;
-    public bool IsAiMethod => SelectedMethod.Method != StudioMethod.RealSense;
+    public bool IsAiMethod => SelectedMethod.Method is StudioMethod.DepthAnythingV3 or StudioMethod.Fusion;
+    public bool IsSilhouetteMethod => SelectedMethod.Method == StudioMethod.Silhouette;
     public string MethodDescription => SelectedMethod.Description;
     public string MeasureButtonText => SelectedMethod.Method switch
     {
         StudioMethod.DepthAnythingV3 => "MEASURE · DA V3",
         StudioMethod.Fusion => "MEASURE · FUSION",
+        StudioMethod.Silhouette => "MEASURE · SILHOUETTE",
         _ => "MEASURE · REALSENSE"
     };
 
@@ -167,6 +172,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     public MethodResultCard RealSenseCard { get; }
     public MethodResultCard DepthAnythingCard { get; }
     public MethodResultCard FusionCard { get; }
+    public MethodResultCard SilhouetteCard { get; }
     public ObservableCollection<MethodResultCard> ResultCards { get; }
 
     /// <summary>Title of the main dimensions card: which method's result the detail panels show.</summary>
@@ -269,6 +275,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     {
         StudioMethod.DepthAnythingV3 => "DEPTH ANYTHING V3 — ALL WORLD-CALIBRATED CAMERAS",
         StudioMethod.Fusion => "FUSION (REALSENSE + DEPTH ANYTHING V3) — ALL WORLD-CALIBRATED CAMERAS",
+        StudioMethod.Silhouette => "SILHOUETTE (VISUAL HULL) — ALL WORLD-CALIBRATED CAMERAS",
         _ => IsDualCameraMode ? "REALSENSE — DUAL CAMERA (FUSED)" : "REALSENSE — SINGLE CAMERA"
     };
 
@@ -302,7 +309,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         RealSenseCard = new MethodResultCard(StudioMethod.RealSense, "RealSense", "Stereo depth (single or dual camera)");
         DepthAnythingCard = new MethodResultCard(StudioMethod.DepthAnythingV3, "Depth Anything V3", "AI depth from the colour image, metric-scaled");
         FusionCard = new MethodResultCard(StudioMethod.Fusion, "Fusion", "RealSense + Depth Anything V3, best of each per dimension");
-        ResultCards = [RealSenseCard, DepthAnythingCard, FusionCard];
+        SilhouetteCard = new MethodResultCard(StudioMethod.Silhouette, "Silhouette", "Outlines of every camera intersected in 3D (visual hull)");
+        ResultCards = [RealSenseCard, DepthAnythingCard, FusionCard, SilhouetteCard];
         foreach (var card in ResultCards)
         {
             var c = card;
@@ -617,12 +625,15 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
 
     partial void OnSelectedMethodChanged(StudioMethodOption value)
     {
-        if (value.Method != StudioMethod.RealSense) _depthAnything?.Configure(_settingsService.Current.DepthAnythingModelPath);
+        if (value.Method is StudioMethod.DepthAnythingV3 or StudioMethod.Fusion) _depthAnything?.Configure(_settingsService.Current.DepthAnythingModelPath);
         OnPropertyChanged(nameof(MethodModelText));
         StatusMessage = value.Method switch
         {
             StudioMethod.DepthAnythingV3 => "Depth Anything V3 selected. Click MEASURE — the RealSense and Fusion results stay as they are.",
             StudioMethod.Fusion => "Fusion selected. Click MEASURE — the RealSense and Depth Anything V3 results stay as they are.",
+            StudioMethod.Silhouette => _backgroundService is { Models.Count: > 0 }
+                ? "Silhouette selected. Place the bag fully inside both cameras' views and click MEASURE — the other results stay as they are."
+                : "Silhouette selected. First clear the area and click Capture Empty Scene: the silhouette method cuts the bag out against it.",
             _ => "RealSense selected. Click MEASURE — the Depth Anything V3 and Fusion results stay as they are."
         };
         NotifyCommandStates();
@@ -781,6 +792,11 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
 
             if (_calibrationLoader is not null) await _calibrationLoader.LoadMissingAsync();
 
+            if (SelectedMethod.Method == StudioMethod.Silhouette)
+            {
+                await MeasureWithSilhouetteAsync();
+                return;
+            }
             if (SelectedMethod.Method != StudioMethod.RealSense)
             {
                 await MeasureWithDepthAnythingAsync(SelectedMethod.Method == StudioMethod.Fusion);
@@ -1007,6 +1023,90 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         OnPropertyChanged(nameof(SecondPreviewTitle));
     }
 
+    /// <summary>Captures a burst from every world-calibrated camera; null (after reporting why) when it cannot.</summary>
+    private async Task<List<DualCameraCapture>?> CaptureWorldCamerasAsync(string name, int minCameras)
+    {
+        var set = DualCameraSet();
+        if (set.Count < minCameras)
+        {
+            Fail(set.Count == 0
+                ? $"Cannot measure with {name}: no connected camera has an ArUco world calibration. Run Master Calibration with the board visible to the cameras."
+                : $"Cannot measure with {name}: it needs {minCameras} cameras with an ArUco world calibration from the same Master Calibration run; {set.Count} found. Switch both cameras on and calibrate them together.");
+            return null;
+        }
+
+        int n = Math.Clamp(Math.Max(CaptureFrameCount, 8), 1, 15);
+        State = MeasurementState.Capturing;
+        StatusMessage = $"{name}: capturing {n} frame(s) from {string.Join(" and ", set.Select(c => c.Label))}… keep the object still.";
+        var bursts = await Task.WhenAll(set.Select(c => FrameCapture.CaptureFromCameraAsync(_cameraManager, c.Serial, n, skipFrames: 4, TimeSpan.FromSeconds(10))));
+        var captures = new List<DualCameraCapture>();
+        var silent = new List<string>();
+        for (int i = 0; i < set.Count; i++)
+        {
+            if (bursts[i].Count == 0) silent.Add(set[i].Label);
+            else captures.Add(new DualCameraCapture(set[i].Serial, set[i].Label, bursts[i], set[i].Profile));
+        }
+        if (silent.Count > 0)
+        {
+            Fail($"Timed out waiting for frames from {string.Join(", ", silent)}. Check its USB connection (Camera Management), then measure again.");
+            return null;
+        }
+        return captures;
+    }
+
+    /// <summary>Silhouette: capture every world-calibrated camera, cut the object out against the empty scene, carve the hull, measure.</summary>
+    private async Task MeasureWithSilhouetteAsync()
+    {
+        const string name = "Silhouette";
+        var models = _backgroundService?.Models ?? new Dictionary<string, BackgroundModel>();
+        if (models.Count == 0)
+        {
+            Fail("Silhouette needs the empty scene: remove the bag, click Capture Empty Scene (Image Subtraction card), put the bag back and measure again.");
+            return;
+        }
+        var captures = await CaptureWorldCamerasAsync(name, SilhouetteMeasurementService.MinCameras);
+        if (captures is null) return;
+        var missing = captures.Where(c => !models.Keys.Any(k => string.Equals(k, c.SerialNumber, StringComparison.OrdinalIgnoreCase))).Select(c => c.Label).ToList();
+        if (missing.Count > 0)
+        {
+            Fail($"Silhouette: no empty scene for {string.Join(", ", missing)}. Remove the bag and click Capture Empty Scene with every camera on.");
+            return;
+        }
+
+        State = MeasurementState.Processing;
+        string category = SelectedCategory;
+        var mode = SelectedMode;
+        var settings = _settingsService.Current;
+        var region = _regionService?.Region is { Enabled: true } rg ? rg : null;
+        BackgroundModel? EmptyScene(string serial) =>
+            models.FirstOrDefault(kv => string.Equals(kv.Key, serial, StringComparison.OrdinalIgnoreCase)).Value;
+        StatusMessage = $"Silhouette: cutting the object out in {captures.Count} cameras, carving the 3D hull and measuring…";
+
+        var o = await Task.Run(() => SilhouetteMeasurementService.Measure(captures, category, mode, settings, EmptyScene, region));
+        var r = o.Measurement.Result;
+        var details = new List<string>
+        {
+            $"Hull: {o.HullVoxels:N0} voxels of {o.VoxelSizeMm:F1} mm ({o.HullVolumeLitres:F1} L upper bound of the volume)"
+        };
+        foreach (var c in o.Cameras)
+            details.Add($"{c.Label}: outline {c.SilhouettePercentage:F1}% of the image • {c.RealSensePixelsKept:N0} px RealSense depth • {c.HolesFilledByHull:N0} px filled from the hull" +
+                        (c.UsedColor ? string.Empty : " • depth only (capture the empty scene again for colour)"));
+        details.AddRange(o.Warnings);
+        string summary = $"Silhouette result: {r.LengthMm:F0} × {r.WidthMm:F0} × {r.HeightMm:F0} mm" +
+                         (o.Measurement.Summary is { } f ? $", box {f.BoxVolumeLitres:F1} L, occupied {f.OccupiedVolumeLitres:F1} L." : ".") +
+                         " The other methods' results are unchanged.";
+        var card = SilhouetteCard;
+        card.Set(r, o.Measurement.Display, o.Measurement, ToBitmap(o.Overlay), captures[0].Frames, [.. o.Warnings], details,
+            ToBitmap(o.SilhouetteImage), string.Join(" + ", captures.Select(c => c.Label)), summary, SelectedUnit);
+        Focus(card);
+
+        var logCtx = new MeasurementLogContext(
+            "Measurement Studio — Silhouette", category, mode,
+            captures.Select(c => (c.SerialNumber, c.Label, (CalibrationProfile?)c.Calibration)).ToList(),
+            captures[0].Frames.Count, ImageSubtractionEnabled: true, region);
+        _log?.Log(() => MeasurementLogBuilder.FromSilhouette(logCtx, o));
+    }
+
     /// <summary>Depth Anything V3 or Fusion: capture every world-calibrated camera, measure, keep the result in its card.</summary>
     private async Task MeasureWithDepthAnythingAsync(bool fusion)
     {
@@ -1025,29 +1125,9 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             return;
         }
 
-        var set = DualCameraSet();
-        if (set.Count == 0)
-        {
-            Fail($"Cannot measure with {name}: no connected camera has an ArUco world calibration. Run Master Calibration with the board visible to the cameras.");
-            return;
-        }
-
-        int n = Math.Clamp(Math.Max(CaptureFrameCount, 8), 1, 15);
-        State = MeasurementState.Capturing;
-        StatusMessage = $"{name}: capturing {n} frame(s) from {string.Join(" and ", set.Select(c => c.Label))}… keep the object still.";
-        var bursts = await Task.WhenAll(set.Select(c => FrameCapture.CaptureFromCameraAsync(_cameraManager, c.Serial, n, skipFrames: 4, TimeSpan.FromSeconds(10))));
-        var captures = new List<DualCameraCapture>();
-        var silent = new List<string>();
-        for (int i = 0; i < set.Count; i++)
-        {
-            if (bursts[i].Count == 0) silent.Add(set[i].Label);
-            else captures.Add(new DualCameraCapture(set[i].Serial, set[i].Label, bursts[i], set[i].Profile));
-        }
-        if (silent.Count > 0)
-        {
-            Fail($"Timed out waiting for frames from {string.Join(", ", silent)}. Check its USB connection (Camera Management), then measure again.");
-            return;
-        }
+        var captures = await CaptureWorldCamerasAsync(name, minCameras: 1);
+        if (captures is null) return;
+        int n = captures[0].Frames.Count;
 
         State = MeasurementState.Processing;
         string category = SelectedCategory;

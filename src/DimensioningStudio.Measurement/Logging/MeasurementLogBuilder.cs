@@ -6,6 +6,7 @@ using DimensioningStudio.Core.Logging;
 using DimensioningStudio.Core.Measurement;
 using DimensioningStudio.Measurement.DepthAnything;
 using DimensioningStudio.Measurement.DualCamera;
+using DimensioningStudio.Measurement.Silhouette;
 
 namespace DimensioningStudio.Measurement.Logging;
 
@@ -35,6 +36,7 @@ public static class MeasurementLogBuilder
     public const string DepthAnythingName = "Depth Anything V3";
     public const string CombinedName = "Combined (DA V3 + RealSense pixel fusion)";
     public const string CombinedFinalName = "Combined final (best of each)";
+    public const string SilhouetteName = "Silhouette (visual hull)";
 
     // ------------------------------------------------------------------ pages
 
@@ -68,6 +70,31 @@ public static class MeasurementLogBuilder
         // Measurement Studio measures each method on its own; a RealSense reference is logged only when one ran.
         if (realSense is not null) Add(d, LoggedMethod.RealSense, RealSenseName + " (reference)", realSense, primary: false);
         foreach (var c in da.Cameras) d.Entry.DepthAnything.Add(DaCamera(c, DepthAnythingName));
+        return d;
+    }
+
+    /// <summary>Silhouette method: the hull-based result with per-camera outline diagnostics.</summary>
+    public static MeasurementLogDraft FromSilhouette(MeasurementLogContext ctx, SilhouetteMeasurementOutcome o)
+    {
+        var d = Start(ctx);
+        Add(d, LoggedMethod.Silhouette, SilhouetteName, o.Measurement, primary: true);
+        foreach (var c in o.Cameras)
+        {
+            d.Entry.Silhouette.Add(new SilhouetteCameraLog
+            {
+                Label = c.Label,
+                SerialNumber = c.SerialNumber,
+                SilhouettePercentage = c.SilhouettePercentage,
+                RealSensePixels = c.RealSensePixelsKept,
+                HullFilledPixels = c.HolesFilledByHull,
+                UsedColor = c.UsedColor,
+                TouchesImageBorder = c.TouchesImageBorder,
+                VoxelSizeMm = o.VoxelSizeMm,
+                HullVoxels = o.HullVoxels,
+                HullVolumeLitres = o.HullVolumeLitres
+            });
+        }
+        d.Entry.Findings.AddRange(o.Warnings);
         return d;
     }
 

@@ -13,7 +13,10 @@ public enum LoggedMethod
     Combined,
 
     /// <summary>Combined "best of each" final answer (per dimension from fusion / RealSense / Depth Anything).</summary>
-    CombinedFinal
+    CombinedFinal,
+
+    /// <summary>Silhouette method: outlines of every camera intersected in 3D (visual hull) + RealSense free space.</summary>
+    Silhouette
 }
 
 /// <summary>
@@ -56,6 +59,9 @@ public sealed class MeasurementLogEntry
 
     /// <summary>Depth Anything V3 per-camera diagnostics (inference, metric scale fit, pixel fusion).</summary>
     public List<DepthAnythingCameraLog> DepthAnything { get; set; } = [];
+
+    /// <summary>Silhouette method per-camera diagnostics.</summary>
+    public List<SilhouetteCameraLog> Silhouette { get; set; } = [];
 
     /// <summary>Findings of the combined method (why each dimension was taken from where).</summary>
     public List<string> Findings { get; set; } = [];
@@ -248,4 +254,19 @@ public sealed class DepthAnythingCameraLog
     public int EdgePixelsReplaced { get; set; }
     public int HolesFilled { get; set; }
     public int DepthAnythingEdgePixels { get; set; }
+}
+
+/// <summary>Silhouette method diagnostics of one camera.</summary>
+public sealed class SilhouetteCameraLog
+{
+    public string Label { get; set; } = string.Empty;
+    public string SerialNumber { get; set; } = string.Empty;
+    public double SilhouettePercentage { get; set; }
+    public int RealSensePixels { get; set; }
+    public int HullFilledPixels { get; set; }
+    public bool UsedColor { get; set; }
+    public bool TouchesImageBorder { get; set; }
+    public double VoxelSizeMm { get; set; }
+    public int HullVoxels { get; set; }
+    public double HullVolumeLitres { get; set; }
 }

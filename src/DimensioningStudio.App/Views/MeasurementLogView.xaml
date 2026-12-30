@@ -361,7 +361,7 @@
                             <ItemsControl ItemsSource="{Binding SelectedCalibration}" ItemTemplate="{StaticResource KeyValueGroupTemplate}" />
                             <TextBlock Style="{StaticResource SectionTitle}" Text="DISTANCE BETWEEN CAMERAS" />
                             <ItemsControl ItemsSource="{Binding SelectedCameraPairs}" ItemTemplate="{StaticResource KeyValueGroupTemplate}" />
-                            <TextBlock Style="{StaticResource SectionTitle}" Text="DEPTH ANYTHING V3" />
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="DEPTH ANYTHING V3 / SILHOUETTE DIAGNOSTICS" />
                             <ItemsControl ItemsSource="{Binding SelectedDepthAnything}" ItemTemplate="{StaticResource KeyValueGroupTemplate}" />
 
                             <!-- Messages -->

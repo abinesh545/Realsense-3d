@@ -231,7 +231,7 @@ public sealed class MeasurementLogTests : IDisposable
         // CSV
         string csv = Path.Combine(_dir, "csv", "log.csv");
         var files = MeasurementLogExporter.ExportCsv(csv, entries, CloudPath, Path.Combine(_dir, "csv", "clouds"));
-        Assert.Equal(7 + 3, files.Count);
+        Assert.Equal(8 + 3, files.Count); // 8 tables (incl. silhouette) + 3 point clouds
         var lines = File.ReadAllLines(csv);
         Assert.Equal(1 + 4, lines.Length);
         Assert.Contains("Main body (internal) L (mm)", lines[0]);

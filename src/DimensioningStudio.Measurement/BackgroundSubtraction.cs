@@ -410,7 +410,7 @@ public static class BackgroundSubtractor
     /// Auto-exposure compensation: brightness ratio empty-scene / now over pixels the depth test already calls
     /// background (the static scene is the same surface, only the exposure changed).
     /// </summary>
-    private static float ExposureGain(BackgroundModel model, float[] realSenseDepth, byte[] now, byte[] bg)
+    internal static float ExposureGain(BackgroundModel model, float[] realSenseDepth, byte[] now, byte[] bg)
     {
         double sumNow = 0, sumBg = 0;
         int n = Math.Min(realSenseDepth.Length, model.Width * model.Height);

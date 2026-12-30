@@ -19,7 +19,11 @@ public enum StudioMethod
     DepthAnythingV3,
 
     /// <summary>Fusion: RealSense metric depth + Depth Anything V3 edges and hole filling, per pixel and per dimension.</summary>
-    Fusion
+    Fusion,
+
+    /// <summary>Silhouette: the object's outline in every camera (cut out against the empty scene) intersected in 3D,
+    /// trimmed by RealSense free space — measures dark and shiny bags RealSense cannot see.</summary>
+    Silhouette
 }
 
 /// <summary>Entry of the Measurement Method dropdown.</summary>

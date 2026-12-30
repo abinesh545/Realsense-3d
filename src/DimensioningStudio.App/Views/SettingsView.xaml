@@ -3,30 +3,43 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="740" HorizontalAlignment="Left">
-            <TextBlock Style="{StaticResource PageTitle}" Text="Settings" />
-            <TextBlock Style="{StaticResource PageSubtitle}" Margin="0,3,0,18"
-                       Text="Hardware operating thresholds and application defaults persisted to %LocalAppData%\DimensioningStudio\settings.json." />
+            <TextBlock Style="{StaticResource PageTitle}" Text="Settings" Margin="0,0,0,18" />
 
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="CAMERA &amp; STREAM DEFAULTS" />
-                    <UniformGrid Columns="3" Margin="0,0,0,10">
+                    <TextBlock Style="{StaticResource CardTitle}" Text="CAMERA" />
+                    <TextBlock Text="Camera" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding Cameras}" SelectedItem="{Binding SelectedCamera}"
+                              DisplayMemberPath="DisplayText" Margin="0,0,0,4" />
+                    <TextBlock Text="No cameras detected — these values become the defaults for new cameras." FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4"
+                               Visibility="{Binding HasSelectedCamera, Converter={StaticResource InvertBoolToVis}}" />
+                    <UniformGrid Columns="2" Margin="0,8,0,10">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="Default Width (px)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding DefaultWidth}" />
-                        </StackPanel>
-                        <StackPanel Margin="4,0,4,0">
-                            <TextBlock Text="Default Height (px)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding DefaultHeight}" />
+                            <TextBlock Text="Resolution (RGB and depth)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding ResolutionOptions}" SelectedItem="{Binding SelectedResolution}" />
                         </StackPanel>
                         <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="Default FPS" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding DefaultFps}" />
+                            <TextBlock Text="Frame Rate (FPS)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding FrameRateOptions}" SelectedItem="{Binding SelectedFps}" />
                         </StackPanel>
                     </UniformGrid>
-                    <CheckBox Content="Align Depth to Color by default" IsChecked="{Binding AlignDepthToColor}" Margin="0,0,0,6" />
-                    <CheckBox Content="Enable RealSense spatial/temporal/hole-filling filters" IsChecked="{Binding EnablePostProcessing}" Margin="0,0,0,6" />
-                    <CheckBox Content="Show clearly labeled [SIMULATED] D405 device (for offline UI testing)" IsChecked="{Binding EnableSimulatedCamera}" />
+                    <CheckBox Content="Align Depth to Color" IsChecked="{Binding AlignDepthToColor}" Margin="0,0,0,6" />
+                    <CheckBox Content="Spatial / Temporal / Hole-Filling Filters" IsChecked="{Binding EnablePostProcessing}" Margin="0,0,0,10" />
+                    <StackPanel Visibility="{Binding HasSelectedCamera, Converter={StaticResource BoolToVis}}">
+                        <CheckBox Content="Auto Exposure" IsChecked="{Binding AutoExposure}" Margin="0,0,0,8" />
+                        <UniformGrid Columns="2">
+                            <StackPanel Margin="0,0,8,0">
+                                <TextBlock Text="Manual Exposure (µs)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ManualExposureUs}" IsEnabled="{Binding AutoExposure, Converter={StaticResource InvertBool}}" />
+                            </StackPanel>
+                            <StackPanel Margin="8,0,0,0">
+                                <TextBlock Text="Manual Gain" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ManualGain}" IsEnabled="{Binding AutoExposure, Converter={StaticResource InvertBool}}" />
+                            </StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                    <CheckBox Content="Show a simulated D405 (offline UI test)" IsChecked="{Binding EnableSimulatedCamera}" Margin="0,10,0,0" />
                 </StackPanel>
             </Border>
 
@@ -57,14 +70,12 @@
             <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
                 <StackPanel>
                     <TextBlock Style="{StaticResource CardTitle}" Text="IRREGULAR OBJECT SEGMENTATION (AI)" />
-                    <CheckBox Content="Use AI saliency segmentation (ONNX model) for suitcases, bags and irregular objects when the model file is available"
+                    <CheckBox Content="Use AI segmentation for irregular objects"
                               IsChecked="{Binding UseAiSegmentation}" Margin="0,0,0,8" />
-                    <TextBlock Text="ONNX model path (absolute, or relative to the application folder / %LocalAppData%\DimensioningStudio)" FontSize="11.5"
+                    <TextBlock Text="ONNX model path" FontSize="11.5"
                                Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
                     <TextBox Text="{Binding SegmentationModelPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6" />
                     <TextBlock Text="{Binding SegmentationModelStatus}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
-                    <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
-                               Text="The AI saliency mask is always gated by calibrated depth above the floor. If the model is missing, disabled or fails, the deterministic geometric depth segmenter is used and every result is explicitly labeled as geometric/fallback — fallback output is never presented as AI output." />
                 </StackPanel>
             </Border>
 
@@ -89,8 +100,18 @@
                         Command="{Binding SaveSettingsCommand}" Margin="0,0,10,0" />
                 <Button Style="{StaticResource SecondaryButton}" Content="Load Defaults"
                         Command="{Binding ResetDefaultsCommand}" Margin="0,0,14,0" />
-                <TextBlock Text="{Binding SaveStatus}" VerticalAlignment="Center"
-                           Foreground="{StaticResource StatusGoodBrush}" FontSize="12" />
+                <TextBlock Text="{Binding SaveStatus}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" MaxWidth="420">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource StatusGoodBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SaveFailed}" Value="True">
+                                    <Setter Property="Foreground" Value="#FCA5A5" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

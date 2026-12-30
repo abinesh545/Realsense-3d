@@ -60,6 +60,17 @@ public sealed class AppSettings
     public const string LegacyDepthAnythingV2ModelPath = "models/depth_anything_v2_small.onnx";
 
     /// <summary>
+    /// The model path to use for a saved setting: empty settings and any Depth Anything V2 file (relative or full
+    /// path, any size variant) become the bundled Depth Anything V3 model; every other path is kept.
+    /// </summary>
+    public static string MigrateDepthAnythingModelPath(string? saved)
+    {
+        if (string.IsNullOrWhiteSpace(saved)) return DefaultDepthAnythingModelPath;
+        string name = System.IO.Path.GetFileName(saved.Replace('\\', '/'));
+        return name.StartsWith("depth_anything_v2", StringComparison.OrdinalIgnoreCase) ? DefaultDepthAnythingModelPath : saved;
+    }
+
+    /// <summary>
     /// Per-camera identity and settings, keyed by RealSense serial. List order is the camera's slot number
     /// (CAM 1, CAM 2, …) and its colour everywhere in the UI. <see cref="CameraPreference.InUse"/> cameras are
     /// reconnected at start-up.
@@ -74,6 +85,9 @@ public sealed class AppSettings
 
     /// <summary>Operator crop box of the dual-camera measurement (edited in the 3D viewer).</summary>
     public Measurement.MeasurementRegion? MeasurementRegion { get; set; }
+
+    /// <summary>Image subtraction: ignore everything that is already visible in the captured empty scene.</summary>
+    public bool BackgroundSubtraction { get; set; }
 
     public StreamProfileConfig ToStreamProfileConfig() => new(
         ColorWidth: DefaultColorWidth,

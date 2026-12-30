@@ -1,0 +1,151 @@
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DimensioningStudio.App.Services;
+using DimensioningStudio.Core.Camera;
+using DimensioningStudio.Core.Configuration;
+using DimensioningStudio.Measurement;
+
+namespace DimensioningStudio.App.ViewModels;
+
+/// <summary>
+/// Image subtraction controls, shared by Measurement Studio and the 3D Viewer: capture the empty scene of every
+/// camera that is on, switch the subtraction on or off, clear it.
+/// </summary>
+public sealed partial class BackgroundSubtractionViewModel : ObservableObject
+{
+    private const int CaptureFrames = 30;
+
+    private readonly IBackgroundService _service;
+    private readonly ICameraManager _cameraManager;
+    private readonly ISettingsService _settingsService;
+    private string? _message;
+    private bool _syncing;
+
+    [ObservableProperty] private bool _isEnabled;
+    [ObservableProperty] private bool _hasBackground;
+    [ObservableProperty] private bool _isCapturing;
+    [ObservableProperty] private string _statusText = string.Empty;
+
+    public BackgroundSubtractionViewModel(IBackgroundService service, ICameraManager cameraManager, ISettingsService settingsService)
+    {
+        _service = service;
+        _cameraManager = cameraManager;
+        _settingsService = settingsService;
+        _service.Changed += (_, _) => RunOnUi(Refresh);
+        _cameraManager.DevicesChanged += (_, _) => RunOnUi(Refresh);
+        Refresh();
+    }
+
+    partial void OnIsEnabledChanged(bool value)
+    {
+        if (_syncing) return;
+        _message = null;
+        _service.SetEnabled(value);
+    }
+
+    partial void OnIsCapturingChanged(bool value) => CaptureCommand.NotifyCanExecuteChanged();
+
+    private bool CanCapture() => !IsCapturing;
+
+    [RelayCommand(CanExecute = nameof(CanCapture))]
+    private async Task CaptureAsync()
+    {
+        var serials = _cameraManager.ConnectedDevices.Keys.ToList();
+        if (serials.Count == 0)
+        {
+            Show("No camera is on. Switch the cameras on in Camera Management first.");
+            return;
+        }
+
+        IsCapturing = true;
+        StatusText = "Capturing the empty scene… keep the area clear.";
+        try
+        {
+            var bursts = await Task.WhenAll(serials.Select(s =>
+                FrameCapture.CaptureFromCameraAsync(_cameraManager, s, CaptureFrames, skipFrames: 8, TimeSpan.FromSeconds(12))));
+            // All or nothing: a reference for only one of the cameras would leave the other one's clutter in the cloud.
+            for (int i = 0; i < serials.Count; i++)
+            {
+                if (bursts[i].Count >= BackgroundModel.MinFrames) continue;
+                Show($"No frames from {Label(serials[i])}. Check the camera, then capture again.");
+                return;
+            }
+
+            var models = await Task.Run(() =>
+            {
+                var built = bursts.Select(b => BackgroundModel.Build(b)).ToList();
+                _service.SetModels(built);
+                return built;
+            });
+            _message = null;
+            _service.SetEnabled(true);
+            foreach (var m in models)
+                Serilog.Log.Information("Background captured for {Serial}: {Frames} frames, {Valid:F0}% valid depth.", m.SerialNumber, m.FramesUsed, m.ValidPercentage);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Background capture failed.");
+            Show($"Capture failed: {ex.Message}");
+        }
+        finally
+        {
+            IsCapturing = false;
+            Refresh();
+        }
+    }
+
+    [RelayCommand]
+    private void Clear()
+    {
+        try
+        {
+            _message = null;
+            _service.Clear();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            Show($"Could not delete the saved empty scene: {ex.Message}");
+        }
+    }
+
+    private void Show(string message)
+    {
+        _message = message;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        if (IsCapturing) return;
+        var models = _service.Models;
+        _syncing = true;
+        HasBackground = models.Count > 0;
+        IsEnabled = _service.Enabled;
+        _syncing = false;
+
+        if (_message is not null)
+        {
+            StatusText = _message;
+            return;
+        }
+        if (models.Count == 0)
+        {
+            StatusText = "Clear the area, then capture the empty scene.";
+            return;
+        }
+        var missing = _cameraManager.ConnectedDevices.Keys.Where(s => !models.ContainsKey(s)).Select(Label).ToList();
+        StatusText = missing.Count > 0
+            ? $"No empty scene for {string.Join(", ", missing)}. Capture again with all cameras on."
+            : $"Empty scene: {string.Join(", ", models.Values.OrderBy(m => Label(m.SerialNumber)).Select(m => $"{Label(m.SerialNumber)} {m.CapturedUtc.ToLocalTime():dd MMM HH:mm}"))}";
+    }
+
+    private string Label(string serial) => _settingsService.Current.CameraLabelOf(serial);
+
+    private static void RunOnUi(Action action)
+    {
+        var disp = Application.Current?.Dispatcher;
+        if (disp is null || disp.CheckAccess()) action();
+        else disp.BeginInvoke(action);
+    }
+}

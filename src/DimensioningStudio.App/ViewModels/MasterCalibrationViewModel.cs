@@ -173,7 +173,7 @@ public sealed partial class MasterCalibrationViewModel : ObservableObject, IPage
         _cameraManager.DevicesChanged += (_, _) => RunOnUi(SyncTiles);
         _cameraManager.ActiveCameraChanged += (_, _) => RunOnUi(SyncTiles);
         _cameraManager.FrameReceived += OnFrameReceived;
-        _activeCalibration.ProfilesChanged += (_, _) => RunOnUi(RefreshMapAndRelative);
+        _activeCalibration.ProfilesChanged += (_, _) => RunOnUi(ShowLoadedProfiles);
 
         SyncTiles();
         _ = LoadSavedProfilesAsync();
@@ -656,6 +656,22 @@ public sealed partial class MasterCalibrationViewModel : ObservableObject, IPage
         DepthFloorText = FormatRefinement(refinement);
         ArucoWarningsText = pose.Warnings.Length == 0 ? string.Empty : string.Join(Environment.NewLine, pose.Warnings.Select(w => "• " + w));
         HasArucoWarnings = pose.Warnings.Length > 0;
+    }
+
+    /// <summary>Shows calibrations that were activated outside this page (loaded automatically at startup).</summary>
+    private void ShowLoadedProfiles()
+    {
+        foreach (var tile in Tiles.Where(t => !t.HasPose && !t.IsBusy))
+        {
+            if (_activeCalibration.GetProfile(tile.SerialNumber) is not { WorldPose: { } pose } profile) continue;
+            ApplyTilePose(tile, pose, refinement: null, $"Using saved calibration '{profile.Name}'. Recalibrate if a camera has moved.");
+            if (tile.IsPrimary)
+            {
+                CurrentStatus = profile.Status;
+                ApplyPrimaryPoseUi(pose, refinement: null);
+            }
+        }
+        RefreshMapAndRelative();
     }
 
     /// <summary>World map with every calibrated camera in use, and the camera-to-camera relative pose.</summary>

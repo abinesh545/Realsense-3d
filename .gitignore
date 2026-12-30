@@ -1,0 +1,7 @@
+# Build output (Visual Studio / dotnet regenerates these on every build).
+# The ready-to-run app is kept in release/DimensioningStudio instead.
+bin/
+obj/
+.vs/
+*.user
+publish/

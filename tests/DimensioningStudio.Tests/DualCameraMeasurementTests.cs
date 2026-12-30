@@ -131,6 +131,53 @@ public sealed class DualCameraMeasurementTests
     // ------------------------------------------------------------------ tests
 
     [Fact]
+    public void Image_subtraction_ignores_larger_furniture_that_was_there_before()
+    {
+        // A bench bigger than the parcel stands in the shared view: without subtraction it is what gets measured.
+        var bench = new SceneBox(new Vector2(0.21f, 0.22f), 0.50f, 0.30f, 0f, 0.30f);
+        var parcel = new SceneBox(new Vector2(0.21f, -0.15f), 0.30f, 0.20f, 0f, 0.15f, YawDeg: 20);
+
+        FusedDepthView View(string name, Vector3 eye, int seed)
+        {
+            var empty = Render(name, eye, [bench], 0.001f, seed);
+            var model = new DimensioningStudio.Measurement.BackgroundModel(name, empty.Width, empty.Height, empty.DepthMeters, empty.DepthMeters, DateTimeOffset.UtcNow, 30);
+            var live = Render(name, eye, [bench, parcel], 0.001f, seed + 10);
+            var match = DimensioningStudio.Measurement.BackgroundSubtractor.Match(model, live.DepthMeters, live.Width, live.Height);
+            Assert.True(match.IsUsable, match.Problem);
+            return live.WithBackground(match.Mask);
+        }
+
+        var plain = MeasureScene([bench, parcel]);
+        Log("without subtraction", plain);
+        Assert.True(plain.Result.LengthMm > 450);
+
+        var o = FusedMeasurementEngine.Measure(new FusedMeasurementRequest([View("CAM1", Cam1, 1), View("CAM2", Cam2, 2)]));
+        Log("with subtraction", o);
+        Assert.True(o.Result.IsValid);
+        Assert.InRange(o.Result.LengthMm, 288, 312);
+        Assert.InRange(o.Result.WidthMm, 188, 212);
+        Assert.InRange(o.Result.HeightMm, 144, 156);
+        Assert.True(o.Summary!.BackgroundApplied);
+        Assert.True(o.Summary.BackgroundPointsRemoved > 1000);
+    }
+
+    [Fact]
+    public void Image_subtraction_of_an_unchanged_scene_finds_nothing()
+    {
+        var bench = new SceneBox(new Vector2(0.21f, 0.10f), 0.50f, 0.30f, 0f, 0.30f);
+        FusedDepthView View(string name, Vector3 eye)
+        {
+            var v = Render(name, eye, [bench], 0.001f, 5);
+            var model = new DimensioningStudio.Measurement.BackgroundModel(name, v.Width, v.Height, v.DepthMeters, v.DepthMeters, DateTimeOffset.UtcNow, 30);
+            var live = Render(name, eye, [bench], 0.001f, 6);
+            return live.WithBackground(DimensioningStudio.Measurement.BackgroundSubtractor.Match(model, live.DepthMeters, live.Width, live.Height).Mask);
+        }
+        var o = FusedMeasurementEngine.Measure(new FusedMeasurementRequest([View("CAM1", Cam1), View("CAM2", Cam2)]));
+        Assert.False(o.Result.IsValid);
+        Assert.Contains("Nothing new", o.Result.ValidationNotes);
+    }
+
+    [Fact]
     public void Rotated_box_dimensions_and_volumes_match()
     {
         var box = new SceneBox(new Vector2(0.21f, -0.10f), 0.40f, 0.25f, 0f, 0.20f, YawDeg: 30);

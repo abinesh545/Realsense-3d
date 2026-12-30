@@ -295,5 +295,5 @@ public static class FusedViewAligner
     }
 
     private static FusedDepthView Rebuild(FusedDepthView v, Matrix4x4 camToWorld) =>
-        new(v.SerialNumber, v.Label, v.Intrinsics, v.DepthMeters, camToWorld, v.WorldPose, v.ReferenceFrame, v.FramesUsed);
+        new(v.SerialNumber, v.Label, v.Intrinsics, v.DepthMeters, camToWorld, v.WorldPose, v.ReferenceFrame, v.FramesUsed, v.UnstablePixels) { BackgroundMask = v.BackgroundMask };
 }

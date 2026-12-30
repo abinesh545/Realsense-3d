@@ -237,6 +237,66 @@ public sealed class DepthAnythingTests
         Assert.Equal(expected, DepthAnythingEstimator.GuessKindFromName(path));
 
     [Fact]
+    public void ImageSubtraction_MasksEmptySceneInDepthAnythingViews_IncludingRealSenseHoles()
+    {
+        var intr = Intr();
+        int w = intr.Width, h = intr.Height, n = w * h;
+        // Empty scene: a flat wall 1.2 m away.
+        var empty = Enumerable.Repeat(1.2f, n).ToArray();
+        var model = new DimensioningStudio.Measurement.BackgroundModel("CAM1", w, h, empty, empty, DateTimeOffset.UtcNow, 30);
+
+        // Now an object 0.8 m away fills the centre. RealSense has a hole on the object AND on the wall.
+        bool IsObject(int i) => Math.Abs((i % w) - (w / 2)) < 60 && Math.Abs((i / w) - (h / 2)) < 50;
+        var rs = new float[n];
+        var da = new float[n];
+        for (int i = 0; i < n; i++) rs[i] = da[i] = IsObject(i) ? 0.8f : 1.2f;
+        int holeOnObject = ((h / 2) * w) + (w / 2), holeOnWall = (10 * w) + 10;
+        rs[holeOnObject] = 0; rs[holeOnWall] = 0;            // RealSense saw nothing there…
+        da[holeOnObject] = 0.81f; da[holeOnWall] = 1.19f;     // …Depth Anything V3 filled both.
+        da[(h / 2 * w) + (w / 2) + 5] = 1.5f;                 // DA error on a pixel RealSense measured: RealSense decides.
+
+        var rsView = new FusedDepthView("CAM1", "Cam 1", intr, rs, Matrix4x4.Identity);
+        var views = new List<FusedDepthView> { new("CAM1", "Cam 1", intr, da, Matrix4x4.Identity) };
+        var warnings = DepthAnythingMeasurementService.AttachBackgrounds([rsView], views, s => s == "CAM1" ? model : null);
+
+        Assert.Empty(warnings);
+        var mask = views[0].BackgroundMask!;
+        Assert.True(mask[holeOnWall]);                        // DA-filled wall pixel is subtracted
+        Assert.False(mask[holeOnObject]);                     // DA-filled object pixel is kept
+        Assert.False(mask[(h / 2 * w) + (w / 2) + 5]);        // RealSense (object) wins over a wrong DA pixel
+        int objKept = 0, wallKept = 0;
+        for (int i = 0; i < n; i++) { if (IsObject(i) && !mask[i]) objKept++; if (!IsObject(i) && !mask[i]) wallKept++; }
+        Assert.True(objKept > 0.99 * 119 * 99, $"object kept {objKept}");
+        Assert.Equal(0, wallKept);
+    }
+
+    [Fact]
+    public void ImageSubtraction_WarnsForCameraWithoutEmptyScene()
+    {
+        var intr = Intr();
+        var d = Enumerable.Repeat(1f, intr.Width * intr.Height).ToArray();
+        var views = new List<FusedDepthView> { new("CAM2", "Cam 2", intr, d, Matrix4x4.Identity) };
+        var warnings = DepthAnythingMeasurementService.AttachBackgrounds([], views, _ => null);
+        Assert.Single(warnings);
+        Assert.Null(views[0].BackgroundMask);
+        Assert.Empty(DepthAnythingMeasurementService.AttachBackgrounds([], views, null)); // subtraction off: silent
+    }
+
+    [Theory]
+    [InlineData("models/depth_anything_v2_small.onnx")]
+    [InlineData(@"D:\Vision\RealSense\models\depth_anything_v2_small.onnx")]
+    [InlineData("C:/apps/depth_anything_v2_base.onnx")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void SavedV2ModelPath_MigratesToV3(string? saved) =>
+        Assert.Equal(DimensioningStudio.Core.Configuration.AppSettings.DefaultDepthAnythingModelPath,
+                     DimensioningStudio.Core.Configuration.AppSettings.MigrateDepthAnythingModelPath(saved));
+
+    [Fact]
+    public void CustomModelPath_IsKept() =>
+        Assert.Equal(@"D:\models\da3_base.onnx", DimensioningStudio.Core.Configuration.AppSettings.MigrateDepthAnythingModelPath(@"D:\models\da3_base.onnx"));
+
+    [Fact]
     public void Estimator_RunsBundledModel_WhenPresent()
     {
         string? model = FindModel();

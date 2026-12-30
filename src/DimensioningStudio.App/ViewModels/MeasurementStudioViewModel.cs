@@ -36,9 +36,14 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     private readonly IMeasurementRepository _measurementRepository;
     private readonly ISettingsService _settingsService;
     private readonly IMeasurementRegionService? _regionService;
+    private readonly IBackgroundService? _backgroundService;
+
+    /// <summary>Image subtraction controls (shared with the 3D Viewer).</summary>
+    public BackgroundSubtractionViewModel? Background { get; }
     private readonly ObjectSegmentationService _segmentationService;
     private readonly CaptureMeasurementService _measurementService;
     private readonly Action<string> _navigate;
+    private readonly SavedCalibrationLoader? _calibrationLoader;
 
     private readonly SemaphoreSlim _measureLock = new(1, 1);
     private readonly LiveFrameGate _liveGate = new(minIntervalMs: 66);
@@ -130,6 +135,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     [ObservableProperty] private bool _isCalibrated;
 
     [ObservableProperty] private string _statusMessage = "Connect a camera and load or run Master Calibration before measuring.";
+    /// <summary>The status strip explains why measuring failed and is highlighted.</summary>
+    [ObservableProperty] private bool _isStatusError;
     [ObservableProperty] private string _cameraLabel = "No active camera";
     [ObservableProperty] private string _calibrationLabel = "Not calibrated";
     [ObservableProperty] private string _liveDepthQualityText = "—";
@@ -221,8 +228,14 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         ObjectSegmentationService segmentationService,
         CaptureMeasurementService measurementService,
         Action<string> navigate,
-        IMeasurementRegionService? regionService = null)
+        IMeasurementRegionService? regionService = null,
+        IBackgroundService? backgroundService = null,
+        BackgroundSubtractionViewModel? background = null,
+        SavedCalibrationLoader? calibrationLoader = null)
     {
+        _calibrationLoader = calibrationLoader;
+        _backgroundService = backgroundService;
+        Background = background;
         _regionService = regionService;
         _cameraManager = cameraManager;
         _pointCloudGenerator = pointCloudGenerator;
@@ -383,12 +396,13 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             return;
         if (!_secondaryGate.TryEnter())
             return;
+        var shown = BackgroundPreview.Subtract(_backgroundService, frame, dimColor: true);
 
         Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             try
             {
-                FrameToBitmapConverter.UpdateColorBitmap(ref _secondaryBitmap, frame);
+                FrameToBitmapConverter.UpdateColorBitmap(ref _secondaryBitmap, shown);
                 LiveSecondaryImage = _secondaryBitmap;
             }
             finally
@@ -403,8 +417,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         var set = DualCameraSet();
         if (set.Count < 2)
         {
-            State = MeasurementState.MeasurementInvalid;
-            StatusMessage = DualCameraStatusText;
+            RefreshDualAvailability();
+            Fail($"Cannot measure. {DualCameraStatusText}");
             return;
         }
 
@@ -424,8 +438,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
 
         if (silent.Count > 0)
         {
-            State = MeasurementState.MeasurementInvalid;
-            StatusMessage = $"Timed out waiting for frames from {string.Join(", ", silent)}. Check its USB connection (Camera Management), then measure again.";
+            Fail($"Timed out waiting for frames from {string.Join(", ", silent)}. Check its USB connection (Camera Management), then measure again.");
             return;
         }
 
@@ -442,6 +455,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         var correction = _correction;
         var settings = _settingsService.Current;
         var region = _regionService?.Region;
+        Func<string, BackgroundModel?>? backgroundFor = _backgroundService is { Enabled: true } bs ? bs.ActiveFor : null;
         StatusMessage = reprocessed
             ? $"Re-fusing {captures.Count} cameras with {correction.Describe()}..."
             : $"Fusing {captures.Count} point clouds: cross-view filtering, object isolation, footprint and volume...";
@@ -451,7 +465,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             // Floor drift is measured and corrected inside the fused engine (see FusedViewAligner); its warnings
             // arrive with the result, so the single-camera drift check is not repeated here.
             var driftWarnings = new List<string>();
-            var o = DualCameraMeasurementService.Measure(captures, category, mode, correction, settings, out var views, region);
+            var o = DualCameraMeasurementService.Measure(captures, category, mode, correction, settings, out var views, region, backgroundFor);
             var img = DualCameraMeasurementService.RenderOverlay(views, o, correction);
             return (o, img, driftWarnings);
         });
@@ -493,6 +507,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         string fit = double.IsNaN(f.ModelFitScore) ? string.Empty : $" • shape fit {f.ModelFitScore * 100:F0}%";
         FusedModelText = $"{(f.ModelName ?? "Generic").ToUpperInvariant()} MODEL{fit}"
                          + (f.RegionApplied ? " • crop box applied" : string.Empty)
+                         + (f.BackgroundApplied ? $" • image subtraction applied ({f.BackgroundPointsRemoved:N0} background points)" : string.Empty)
                          + (f.NoisePointsRemoved > 0 ? $" • {f.NoisePointsRemoved:N0} noisy samples filtered" : string.Empty)
                          + (f.ModelNote is { } mn ? $"\n{mn}" : string.Empty);
         FusedFeaturesText = string.Join("\n", (f.Features ?? []).Select(x => "• " + x));
@@ -639,6 +654,16 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
 
     // ------------------------------------------------------------------ Measure workflow
 
+    partial void OnStatusMessageChanged(string value) => IsStatusError = false;
+
+    private void Fail(string message)
+    {
+        State = MeasurementState.MeasurementInvalid;
+        StatusMessage = message;
+        IsStatusError = true;
+        Serilog.Log.Warning("Measurement not completed: {Reason}", message);
+    }
+
     [RelayCommand(CanExecute = nameof(CanMeasure))]
     private async Task MeasureAsync()
     {
@@ -650,6 +675,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             IsBusy = true;
             NotifyCommandStates();
 
+            if (_calibrationLoader is not null) await _calibrationLoader.LoadMissingAsync();
+
             if (IsDualCameraMode)
             {
                 await MeasureDualAsync(Math.Clamp(Math.Max(CaptureFrameCount, 8), 1, 15)); // the temporal filter wants a longer burst
@@ -659,16 +686,14 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             var active = _cameraManager.ActiveCamera;
             if (active is null)
             {
-                State = MeasurementState.Idle;
-                StatusMessage = "No camera connected. Open Camera Management and connect a D405 camera.";
+                Fail("No camera connected. Open Camera Management and connect a D405 camera.");
                 return;
             }
 
             var calibration = _activeCalibration.ActiveProfile;
             if (calibration is null || calibration.FloorPlane is null)
             {
-                State = MeasurementState.MeasurementInvalid;
-                StatusMessage = "No active floor calibration. Run Master Calibration (Step 1) or load a saved profile first.";
+                Fail("Cannot measure: this camera has no calibration. Run Master Calibration or load a saved profile first.");
                 return;
             }
 
@@ -679,8 +704,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             var frames = await FrameCapture.CaptureAsync(_cameraManager, nFrames, skipFrames: 4, TimeSpan.FromSeconds(10));
             if (frames.Count == 0)
             {
-                State = MeasurementState.MeasurementInvalid;
-                StatusMessage = "Timed out waiting for camera frames. Check USB connection and lighting.";
+                Fail("Timed out waiting for camera frames. Check USB connection and lighting.");
                 return;
             }
 
@@ -689,8 +713,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         }
         catch (Exception ex)
         {
-            State = MeasurementState.MeasurementInvalid;
-            StatusMessage = $"Measurement failed safely: {ex.Message}";
+            Serilog.Log.Error(ex, "Measurement failed.");
+            Fail($"Measurement failed safely: {ex.Message}");
         }
         finally
         {
@@ -785,9 +809,22 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             : useRegion ? $"Crop box applied: only points inside {region.Describe()} were measured."
             : "Crop box ignored: the active calibration has no world (ArUco board) pose. Run Master Calibration with the board.";
 
+        bool useBackground = _backgroundService?.Enabled == true;
+        var background = _backgroundService?.ActiveFor(lastFrame.SerialNumber);
+        string? backgroundNote = null;
+
         var (result, driftWarning, overlay) = await Task.Run(() =>
         {
             string? drift = _measurementService.CheckCalibrationDrift(lastFrame, calibration, settings);
+            if (background is not null)
+            {
+                frames = BackgroundSubtractor.Apply(frames, background, FloorCalibrator.ArrayToMatrix(calibration.CameraToFloorTransform4x4), out var problem).ToList();
+                backgroundNote = problem is null ? "Image subtraction applied: the empty scene was ignored." : $"Image subtraction skipped: {problem}.";
+            }
+            else if (useBackground)
+            {
+                backgroundNote = "Image subtraction skipped: no empty scene captured for this camera.";
+            }
             if (useRegion)
                 frames = RegionDepthMask.Apply(frames, FloorCalibrator.ArrayToMatrix(calibration.CameraToFloorTransform4x4), region!, out _);
             var r = _measurementService.Measure(new CaptureMeasurementRequest(
@@ -801,6 +838,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         ResultOverlayImage = ToBitmap(overlay);
         HasResultOverlay = true;
         ApplyResultToUi(result);
+        if (backgroundNote is not null)
+            QualityWarnings.Insert(0, backgroundNote);
         if (regionNote is not null)
             QualityWarnings.Insert(0, regionNote);
 
@@ -1063,6 +1102,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         else
         {
             StatusMessage = "Measurement flagged invalid/incomplete — inspect the quality warnings before trusting results.";
+            IsStatusError = true;
         }
     }
 
@@ -1135,6 +1175,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     {
         if (!_liveGate.TryEnter())
             return;
+        var shown = BackgroundPreview.Subtract(_backgroundService, frame, dimColor: true);
 
         double minM = _settingsService.Current.IdealMinRangeMeters;
         double maxM = _settingsService.Current.ExtendedMaxRangeMeters;
@@ -1143,8 +1184,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         {
             try
             {
-                FrameToBitmapConverter.UpdateColorBitmap(ref _colorBitmap, frame);
-                FrameToBitmapConverter.UpdateDepthBitmap(ref _depthBitmap, ref _depthScratch, frame, minM, maxM);
+                FrameToBitmapConverter.UpdateColorBitmap(ref _colorBitmap, shown);
+                FrameToBitmapConverter.UpdateDepthBitmap(ref _depthBitmap, ref _depthScratch, shown, minM, maxM);
                 LiveColorImage = _colorBitmap;
                 LiveDepthImage = _depthBitmap;
                 IsSimulated = frame.SourceKind == CameraSourceKind.Simulated;

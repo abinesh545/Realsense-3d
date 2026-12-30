@@ -59,8 +59,11 @@ public sealed partial class CameraSlotViewModel : ObservableObject
     public SolidColorBrush AccentBrush => CameraIdentity.BrushFor(Index);
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(AccentBrush))] private int _index;
-    [ObservableProperty] private string _label;
-    [ObservableProperty] private bool _isInUse;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(DisplayText))] private string _label;
+
+    /// <summary>"CAM 1  •  S/N …" for dropdowns.</summary>
+    public string DisplayText => $"{Label}  •  S/N {SerialNumber}";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(OnOffText))] private bool _isInUse;
     [ObservableProperty] private bool _isPrimary;
     [ObservableProperty] private bool _isPresent = true;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(StateText))] private CameraConnectionState _connectionState;
@@ -154,6 +157,9 @@ public sealed partial class CameraSlotViewModel : ObservableObject
 
     [RelayCommand] private Task ApplyStreamConfigAsync() => _owner.ApplyStreamConfigAsync(this);
     [RelayCommand] private Task ApplyExposureAsync() => _owner.ApplyExposureAsync(this);
+
+    /// <summary>"ON" while the camera is switched on, else "OFF" (sidebar list).</summary>
+    public string OnOffText => IsInUse ? "ON" : "OFF";
     [RelayCommand] private void MakePrimary() => _owner.MakePrimary(this);
     [RelayCommand] private void Select() => _owner.SelectedSlot = this;
 }
@@ -185,7 +191,10 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
     [ObservableProperty] private string _statusBanner = "Switch a camera on to start streaming it. Each camera is controlled independently.";
     [ObservableProperty] private string _backendMessage = string.Empty;
     [ObservableProperty] private string _summaryText = "No cameras in use";
+    /// <summary>Last failure (start/stop/apply). Empty when the last action succeeded; only this is shown on the page.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasError))] private string _errorMessage = string.Empty;
 
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasSelectedSlot => SelectedSlot is not null;
     public int MaxSupportedCameras => _cameraManager.MaxSupportedCameras;
 
@@ -200,7 +209,7 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
 
         _cameraManager.DevicesChanged += (_, _) => RunOnUi(SyncSlots);
         _cameraManager.ActiveCameraChanged += (_, _) => RunOnUi(SyncSlots);
-        _cameraManager.CameraErrorOccurred += (_, msg) => RunOnUi(() => StatusBanner = msg);
+        _cameraManager.CameraErrorOccurred += (_, msg) => RunOnUi(() => { StatusBanner = msg; ErrorMessage = msg; });
         _cameraManager.FrameReceived += OnFrameReceived;
         _calibration.ProfilesChanged += (_, _) => RunOnUi(SyncCalibration);
 
@@ -216,15 +225,34 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
             : "Simulated D405 hidden. Showing physical RealSense USB hardware only.";
     }
 
+    /// <summary>
+    /// Re-detects the cameras. A camera that is no longer detected is switched off (if it was streaming) and
+    /// removed from the list; newly plugged cameras are added.
+    /// </summary>
     [RelayCommand]
-    private void RefreshDevices()
+    private async Task RefreshDevicesAsync()
     {
-        var list = _cameraManager.RefreshDevices();
+        ErrorMessage = string.Empty;
+        var list = await Task.Run(_cameraManager.RefreshDevices);
+        var missingConnected = _cameraManager.ConnectedDevices.Keys
+            .Where(serial => !list.Any(d => string.Equals(d.SerialNumber, serial, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        if (missingConnected.Count > 0)
+        {
+            // Enumeration can briefly miss a busy device: look once more before dropping a streaming camera.
+            await Task.Delay(500);
+            list = await Task.Run(_cameraManager.RefreshDevices);
+            foreach (var serial in missingConnected)
+            {
+                if (list.Any(d => string.Equals(d.SerialNumber, serial, StringComparison.OrdinalIgnoreCase))) continue;
+                Serilog.Log.Warning("Camera {Serial} no longer detected: switching it off and removing it.", serial);
+                try { await Task.Run(() => _cameraManager.DisconnectCameraAsync(serial)); }
+                catch (Exception ex) { Serilog.Log.Warning(ex, "Disconnect of missing camera {Serial} failed.", serial); }
+            }
+        }
         BackendMessage = _cameraManager.RealSenseBackendMessage;
         SyncSlots();
-        StatusBanner = list.Count == 0
-            ? "No RealSense cameras detected. Connect a D405 to a USB 3.x port and refresh."
-            : $"Found {list.Count} camera device(s). Switch on the ones you want to use.";
+        Serilog.Log.Information("Refresh Devices: {Count} camera(s) detected.", list.Count);
     }
 
     [RelayCommand]
@@ -247,6 +275,7 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
             return;
         }
         slot.IsBusy = true;
+        ErrorMessage = string.Empty;
         try
         {
             if (inUse)
@@ -254,7 +283,7 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
                 int connected = _cameraManager.ConnectedDevices.Count;
                 if (connected >= _cameraManager.MaxSupportedCameras)
                 {
-                    StatusBanner = $"Only {_cameraManager.MaxSupportedCameras} cameras can stream at once. Switch another camera off first.";
+                    Fail($"Only {_cameraManager.MaxSupportedCameras} cameras can stream at once. Switch another camera off first.");
                     SetToggleSilently(slot, false);
                     return;
                 }
@@ -298,8 +327,8 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "Camera {Serial} {Action} failed.", slot.SerialNumber, inUse ? "start" : "stop");
-            StatusBanner = $"{slot.Label}: {(inUse ? "start" : "stop")} failed — {ex.Message}" +
-                           (inUse ? " If the camera is stuck, unplug and replug it (powered USB 3 hub recommended for two D405s)." : string.Empty);
+            Fail($"{slot.Label}: {(inUse ? "start" : "stop")} failed — {ex.Message}" +
+                 (inUse ? " If the camera is stuck, unplug and replug it, then click Refresh Devices." : string.Empty));
             SetToggleSilently(slot, _cameraManager.ConnectedDevices.ContainsKey(slot.SerialNumber));
         }
         finally
@@ -313,23 +342,28 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
     {
         if (!_cameraManager.ConnectedDevices.ContainsKey(slot.SerialNumber))
         {
-            StatusBanner = $"Switch {slot.Label} on before making it the primary camera.";
+            Fail($"Switch {slot.Label} on before making it the primary camera.");
             return;
         }
         _cameraManager.SetActiveCamera(slot.SerialNumber);
         StatusBanner = $"{slot.Label} is now the primary camera (Live Vision and Measurement Studio use it).";
     }
 
-    internal async Task ApplyStreamConfigAsync(CameraSlotViewModel slot)
+    internal async Task<bool> ApplyStreamConfigAsync(CameraSlotViewModel slot)
     {
+        ErrorMessage = string.Empty;
         slot.StoreSettings();
         SavePreferencesSoon();
         if (!_cameraManager.ConnectedDevices.ContainsKey(slot.SerialNumber))
         {
             StatusBanner = $"{slot.Label}: stream settings saved — they apply when the camera is switched on.";
-            return;
+            return true;
         }
-        if (slot.IsBusy) return;
+        if (slot.IsBusy)
+        {
+            Fail($"{slot.Label} is busy — settings saved, apply again in a moment.");
+            return false;
+        }
         slot.IsBusy = true;
         try
         {
@@ -338,10 +372,12 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
             slot.ResetPreview();
             StatusBanner = $"{slot.Label} reconfigured to {config.ColorWidth}×{config.ColorHeight} @ {config.FramesPerSecond} fps. " +
                            (_calibration.GetProfile(slot.SerialNumber) is not null ? "Re-run world calibration if the resolution changed." : string.Empty);
+            return true;
         }
         catch (Exception ex)
         {
-            StatusBanner = $"{slot.Label}: failed to apply stream settings — {ex.Message}";
+            Fail($"{slot.Label}: failed to apply stream settings — {ex.Message}");
+            return false;
         }
         finally
         {
@@ -349,14 +385,15 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
         }
     }
 
-    internal async Task ApplyExposureAsync(CameraSlotViewModel slot)
+    internal async Task<bool> ApplyExposureAsync(CameraSlotViewModel slot)
     {
+        ErrorMessage = string.Empty;
         slot.StoreSettings();
         SavePreferencesSoon();
         if (!_cameraManager.ConnectedDevices.ContainsKey(slot.SerialNumber))
         {
             StatusBanner = $"{slot.Label}: exposure saved — applied when the camera is switched on.";
-            return;
+            return true;
         }
         try
         {
@@ -367,8 +404,16 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
         }
         catch (Exception ex)
         {
-            StatusBanner = $"{slot.Label}: exposure update failed — {ex.Message}";
+            Fail($"{slot.Label}: exposure update failed — {ex.Message}");
+            return false;
         }
+        return true;
+    }
+
+    private void Fail(string message)
+    {
+        StatusBanner = message;
+        ErrorMessage = message;
     }
 
     /// <summary>Reconnects the cameras that were in use last time (called once at start-up).</summary>
@@ -430,6 +475,20 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
             {
                 slot.UpdateInfo(info);
             }
+        }
+
+        // Cameras that are no longer detected (and not streaming) leave the list.
+        foreach (var gone in Slots.Where(s => !s.IsBusy
+                     && !connected.ContainsKey(s.SerialNumber)
+                     && !discovered.Any(d => string.Equals(d.SerialNumber, s.SerialNumber, StringComparison.OrdinalIgnoreCase)))
+                     .ToList())
+        {
+            gone.Gate.SetActive(false);
+            gone.ResetPreview();
+            InUseSlots.Remove(gone);
+            Slots.Remove(gone);
+            if (ReferenceEquals(SelectedSlot, gone)) SelectedSlot = null;
+            Serilog.Log.Information("Camera {Serial} ({Label}) removed from the list: not detected.", gone.SerialNumber, gone.Label);
         }
 
         foreach (var slot in Slots)

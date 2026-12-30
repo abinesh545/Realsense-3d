@@ -125,6 +125,21 @@
             <!-- Right Inspector Panel -->
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <!-- Image subtraction: ignore the empty scene -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12" DataContext="{Binding Background}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}" IsChecked="{Binding IsEnabled}"
+                                              IsEnabled="{Binding HasBackground}" AutomationProperties.Name="Image subtraction" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="IMAGE SUBTRACTION" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Clear" Command="{Binding ClearCommand}" IsEnabled="{Binding HasBackground}" Margin="4,0,0,0" Padding="12,6" FontSize="11.5" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Capture Empty Scene" Command="{Binding CaptureCommand}" Margin="0,0,4,0" Padding="4,6" FontSize="11.5" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
                     <!-- Crop box: which points the dual-camera measurement may use -->
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12"
                             Visibility="{Binding HasWorldPose, Converter={StaticResource BoolToVis}}">

@@ -77,9 +77,34 @@
         </DockPanel>
 
         <!-- Status Strip -->
-        <Border Grid.Row="1" Background="#16202C" BorderBrush="{StaticResource BorderSubtleBrush}"
-                BorderThickness="1" CornerRadius="5" Padding="12,7" Margin="0,0,0,12">
-            <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        <Border Grid.Row="1" BorderThickness="1" CornerRadius="5" Padding="12,7" Margin="0,0,0,12">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="#16202C" />
+                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                            <Setter Property="Background" Value="#422006" />
+                            <Setter Property="BorderBrush" Value="{StaticResource StatusWarnBrush}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="12" />
+                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                                <Setter Property="FontSize" Value="13.5" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Foreground" Value="{StaticResource StatusWarnBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
         </Border>
 
         <!-- Main Workspace -->
@@ -240,6 +265,21 @@
             <!-- Right: Prominent Dimensions + Irregular Analysis + Quality + Actions -->
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <!-- Image subtraction: ignore the empty scene -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12" DataContext="{Binding Background}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}" IsChecked="{Binding IsEnabled}"
+                                              IsEnabled="{Binding HasBackground}" AutomationProperties.Name="Image subtraction" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="IMAGE SUBTRACTION" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <UniformGrid Columns="2">
+                                <Button Style="{StaticResource SecondaryButton}" Content="Capture Empty Scene" Command="{Binding CaptureCommand}" Margin="0,0,4,0" Padding="4,6" FontSize="11.5" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Clear" Command="{Binding ClearCommand}" IsEnabled="{Binding HasBackground}" Margin="4,0,0,0" Padding="4,6" FontSize="11.5" />
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
                     <!-- Prominent L x W x H Card -->
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                         <StackPanel>

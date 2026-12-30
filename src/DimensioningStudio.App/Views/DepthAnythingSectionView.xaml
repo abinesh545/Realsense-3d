@@ -145,7 +145,7 @@
                         <TextBlock Grid.Column="8" FontSize="10.5" TextWrapping="Wrap" VerticalAlignment="Center"
                                    Foreground="{StaticResource TextMutedBrush}"
                                    Visibility="{Binding IsCollaborative, Converter={StaticResource BoolToVis}}"
-                                   Text="Per pixel: RealSense kept where Depth Anything confirms it; RealSense edge pixels that contradict DA edges are re-cut; holes filled from locally re-anchored DA." />
+                                   Text="Per pixel: RealSense kept where Depth Anything V3 confirms it; RealSense edge pixels that contradict DA V3 edges are re-cut; holes filled from locally re-anchored DA V3. Empty-scene pixels are removed by image subtraction." />
                     </Grid>
                 </Border>
             </Grid>
@@ -153,6 +153,21 @@
             <!-- Right: results -->
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
+                    <!-- Image subtraction: ignore the empty scene (shared with Measurement Studio and the 3D Viewer) -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12" DataContext="{Binding Background}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <ToggleButton DockPanel.Dock="Right" Style="{StaticResource SwitchToggle}" IsChecked="{Binding IsEnabled}"
+                                              IsEnabled="{Binding HasBackground}" AutomationProperties.Name="Image subtraction" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="IMAGE SUBTRACTION" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <UniformGrid Columns="2">
+                                <Button Style="{StaticResource SecondaryButton}" Content="Capture Empty Scene" Command="{Binding CaptureCommand}" Margin="0,0,4,0" Padding="4,6" FontSize="11.5" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Clear" Command="{Binding ClearCommand}" IsEnabled="{Binding HasBackground}" Margin="4,0,0,0" Padding="4,6" FontSize="11.5" />
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
                     <!-- Dimensions -->
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                         <StackPanel>

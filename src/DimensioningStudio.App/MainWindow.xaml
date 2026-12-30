@@ -71,30 +71,61 @@
                         Background="{StaticResource BgSurfaceBrush}"
                         BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="ACTIVE SENSOR" FontSize="10" FontWeight="SemiBold"
+                        <TextBlock Text="CAMERAS" FontSize="10" FontWeight="SemiBold"
                                    Foreground="{StaticResource TextMutedBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0">
-                                <Ellipse.Style>
-                                    <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="{StaticResource TextMutedBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsCameraStreaming}" Value="True">
-                                                <Setter Property="Fill" Value="{StaticResource StatusGoodBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Ellipse.Style>
-                            </Ellipse>
-                            <TextBlock Text="{Binding GlobalCameraStatus}" FontSize="11.5"
-                                       TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <Border Margin="0,6,0,0" Padding="6,2" CornerRadius="3" HorizontalAlignment="Left"
-                                Background="#422006" BorderBrush="{StaticResource StatusWarnBrush}" BorderThickness="1"
-                                Visibility="{Binding IsSimulatedActive, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="SIMULATED DATA" FontSize="9.5" FontWeight="Bold"
-                                       Foreground="{StaticResource StatusWarnBrush}" />
-                        </Border>
+                        <TextBlock Text="No cameras detected" FontSize="11.5" Margin="0,5,0,0"
+                                   Foreground="{StaticResource TextMutedBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CameraManagementVm.Slots.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ItemsControl ItemsSource="{Binding CameraManagementVm.Slots}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,6,0,0" ToolTip="{Binding SerialNumber}">
+                                        <Border DockPanel.Dock="Right" Padding="6,1" CornerRadius="3" VerticalAlignment="Center">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#2B3646" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsInUse}" Value="True">
+                                                            <Setter Property="Background" Value="#14532D" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding OnOffText}" FontSize="9.5" FontWeight="Bold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#9BA9BD" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsInUse}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource StatusGoodBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                        <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{Binding AccentBrush}"
+                                                 VerticalAlignment="Center" Margin="0,0,7,0" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Label}" FontSize="11.5" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding SerialNumber}" FontSize="10"
+                                                       Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </Border>
 
@@ -123,7 +154,7 @@
                         <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Depth Anything V3"
                                      IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=DepthAnything, Mode=OneWay}"
                                      Command="{Binding NavigateCommand}" CommandParameter="DepthAnything" />
-                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="DA + RealSense Fusion"
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="DA V3 + RealSense Fusion"
                                      IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=Collaborative, Mode=OneWay}"
                                      Command="{Binding NavigateCommand}" CommandParameter="Collaborative" />
                         <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="3D Viewer"

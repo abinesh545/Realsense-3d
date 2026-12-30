@@ -10,6 +10,7 @@ using DimensioningStudio.Core.Calibration;
 using DimensioningStudio.Core.Camera;
 using DimensioningStudio.Core.Configuration;
 using DimensioningStudio.Core.Measurement;
+using DimensioningStudio.Measurement;
 using DimensioningStudio.Measurement.DepthAnything;
 using DimensioningStudio.Measurement.DualCamera;
 using DimensioningStudio.Vision.Aruco;
@@ -28,14 +29,16 @@ public sealed record AnchorOption(DepthAnchorMode Mode, string Label)
 /// <summary>Section 2 — Depth Anything V3 only (both cameras).</summary>
 public sealed class DepthAnythingSectionViewModel(
     ICameraManager cameras, IActiveCalibrationService calibration, IActiveMeasurementService activeMeasurement,
-    ISettingsService settings, DepthAnythingMeasurementService service, Action<string> navigate, IMeasurementRegionService? region = null)
-    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: false, region);
+    ISettingsService settings, DepthAnythingMeasurementService service, Action<string> navigate, IMeasurementRegionService? region = null,
+    IBackgroundService? backgroundService = null, BackgroundSubtractionViewModel? background = null)
+    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: false, region, backgroundService, background);
 
-/// <summary>Section 3 — Depth Anything + RealSense collaborative measurement.</summary>
+/// <summary>Section 3 — Depth Anything V3 + RealSense collaborative measurement.</summary>
 public sealed class CollaborativeSectionViewModel(
     ICameraManager cameras, IActiveCalibrationService calibration, IActiveMeasurementService activeMeasurement,
-    ISettingsService settings, DepthAnythingMeasurementService service, Action<string> navigate, IMeasurementRegionService? region = null)
-    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: true, region);
+    ISettingsService settings, DepthAnythingMeasurementService service, Action<string> navigate, IMeasurementRegionService? region = null,
+    IBackgroundService? backgroundService = null, BackgroundSubtractionViewModel? background = null)
+    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: true, region, backgroundService, background);
 
 public abstract partial class DepthAnythingSectionViewModelBase : ObservableObject, IPageLifecycle
 {
@@ -46,6 +49,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
     private readonly DepthAnythingMeasurementService _service;
     private readonly Action<string> _navigate;
     private readonly IMeasurementRegionService? _regionService;
+    private readonly IBackgroundService? _backgroundService;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly LiveFrameGate _gateA = new(90), _gateB = new(90);
     private WriteableBitmap? _bmpA, _bmpB;
@@ -63,9 +67,13 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         DepthAnythingMeasurementService service,
         Action<string> navigate,
         bool collaborative,
-        IMeasurementRegionService? regionService = null)
+        IMeasurementRegionService? regionService = null,
+        IBackgroundService? backgroundService = null,
+        BackgroundSubtractionViewModel? background = null)
     {
         _regionService = regionService;
+        _backgroundService = backgroundService;
+        Background = background;
         _cameras = cameras;
         _calibration = calibration;
         _activeMeasurement = activeMeasurement;
@@ -87,21 +95,24 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
     }
 
     public bool IsCollaborative { get; }
+
+    /// <summary>Image subtraction controls (the same empty scene as Measurement Studio and the 3D Viewer).</summary>
+    public BackgroundSubtractionViewModel? Background { get; }
     public bool IsDepthAnythingOnly => !IsCollaborative;
     public string SectionTag => IsCollaborative ? "SECTION 3" : "SECTION 2";
-    public string Title => IsCollaborative ? "Depth Anything + RealSense" : "Depth Anything V3";
+    public string Title => IsCollaborative ? "Depth Anything V3 + RealSense" : "Depth Anything V3";
 
     public string Subtitle => IsCollaborative
-        ? "Collaborative: RealSense supplies the metric depth, Depth Anything supplies the edges and fills the holes — per pixel, then per dimension."
-        : "Monocular AI depth from each camera's colour image, scaled to metres and fused across both cameras in the ArUco world frame.";
+        ? "Collaborative: RealSense supplies the metric depth, Depth Anything V3 supplies the edges and fills the holes — per pixel, then per dimension. Image subtraction removes the empty scene."
+        : "Monocular Depth Anything V3 depth from each camera's colour image, scaled to metres and fused across both cameras in the ArUco world frame. Image subtraction removes the empty scene.";
 
     public string DepthImageTitle => IsCollaborative
-        ? "FUSION SOURCE MAP  •  blue RealSense  •  orange edge re-cut by DA  •  green hole filled by DA  •  magenta DA edges"
-        : "DEPTH ANYTHING V3 DEPTH (METRIC)  •  red near → blue far";
+        ? "FUSION SOURCE MAP  •  blue RealSense  •  orange edge re-cut by DA V3  •  green hole filled by DA V3  •  magenta DA V3 edges"
+        : "DEPTH ANYTHING V3 DEPTH (METRIC)  •  red near → blue far  •  dark grey = empty scene (image subtraction)";
 
     private string IntroText => IsCollaborative
-        ? "Place the object where both cameras see it and click MEASURE. RealSense-only, Depth Anything-only and the fused result are computed from the same capture."
-        : "Place the object where both cameras see it and click MEASURE. Choose how Depth Anything gets its metric scale below.";
+        ? "For cleanest results: clear the area and click Capture Empty Scene first. Then place the object where both cameras see it and click MEASURE. RealSense-only, Depth Anything V3-only and the fused result are computed from the same capture."
+        : "For cleanest results: clear the area and click Capture Empty Scene first. Then place the object where both cameras see it and click MEASURE. Choose how Depth Anything V3 gets its metric scale below.";
 
     public ObservableCollection<string> ObjectCategories { get; } =
         ["Box / Package", "Suitcase / Luggage", "Trolley Bag", "Backpack", "Handbag", "Duffel Bag", "Trolley / Cart", "Irregular Object"];
@@ -186,8 +197,10 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         {
             try
             {
-                if (a) { FrameToBitmapConverter.UpdateColorBitmap(ref _bmpA, frame); LiveImageA = _bmpA; }
-                else { FrameToBitmapConverter.UpdateColorBitmap(ref _bmpB, frame); LiveImageB = _bmpB; }
+                // Image subtraction preview: the empty scene is dimmed so only what is new stands out.
+                var shown = BackgroundPreview.Subtract(_backgroundService, frame, dimColor: true);
+                if (a) { FrameToBitmapConverter.UpdateColorBitmap(ref _bmpA, shown); LiveImageA = _bmpA; }
+                else { FrameToBitmapConverter.UpdateColorBitmap(ref _bmpB, shown); LiveImageB = _bmpB; }
             }
             finally { gate.Complete(); }
         });
@@ -323,22 +336,24 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         var settings = _settings.Current;
         // Same operator crop box as Measurement Studio's dual-camera method (edited in the 3D Viewer).
         var region = _regionService?.Region is { Enabled: true } rg ? rg : null;
+        // Image subtraction: the same empty scene Measurement Studio uses (captured on any page that shows the card).
+        Func<string, BackgroundModel?>? backgroundFor = _backgroundService is { Enabled: true } bs ? bs.ActiveFor : null;
         StatusMessage = IsCollaborative
-            ? $"Running Depth Anything V3 on {captures.Count} camera(s), fusing it with RealSense per pixel, then measuring RealSense-only, Depth Anything-only and fused…"
+            ? $"Running Depth Anything V3 on {captures.Count} camera(s), fusing it with RealSense per pixel, then measuring RealSense-only, Depth Anything V3-only and fused…"
             : $"Running Depth Anything V3 on {captures.Count} camera(s), scaling to metres and fusing the cameras…";
 
         if (IsCollaborative)
         {
-            var o = await Task.Run(() => _service.MeasureCollaborative(captures, category, mode, settings, region));
+            var o = await Task.Run(() => _service.MeasureCollaborative(captures, category, mode, settings, region, backgroundFor: backgroundFor));
             ShowCollaborative(o);
         }
         else
         {
             var (o, reference) = await Task.Run(() =>
             {
-                var da = _service.MeasureDepthAnything(captures, category, mode, settings, anchor, region);
+                var da = _service.MeasureDepthAnything(captures, category, mode, settings, anchor, region, backgroundFor);
                 FusedMeasurementOutcome? rs = null;
-                try { rs = DualCameraMeasurementService.Measure(captures, category, mode, null, settings, out _, region); } catch { /* reference only */ }
+                try { rs = DualCameraMeasurementService.Measure(captures, category, mode, null, settings, out _, region, backgroundFor); } catch { /* reference only */ }
                 return (da, rs);
             });
             ShowDepthAnything(o, reference);
@@ -379,8 +394,9 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         HasResult = true;
         RefreshFormatted();
         State = r.IsValid ? "MEASURED" : "CHECK RESULT";
-        StatusMessage = $"Depth Anything measurement: {r.LengthMm:F0} × {r.WidthMm:F0} × {r.HeightMm:F0} mm" +
-                        (f is not null ? $", box {f.BoxVolumeLitres:F1} L, occupied {f.OccupiedVolumeLitres:F1} L." : ".");
+        StatusMessage = $"Depth Anything V3 measurement: {r.LengthMm:F0} × {r.WidthMm:F0} × {r.HeightMm:F0} mm" +
+                        (f is not null ? $", box {f.BoxVolumeLitres:F1} L, occupied {f.OccupiedVolumeLitres:F1} L." : ".") +
+                        SubtractionNote(f);
     }
 
     private void ShowCollaborative(CollaborativeMeasurementOutcome o)
@@ -410,7 +426,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
 
         _rows.Clear();
         _rows.Add(o.RealSenseOnly is { } rs ? Row("RealSense only", rs.Result, rs.Summary, false) : Missing("RealSense only"));
-        _rows.Add(o.DepthAnythingOnly is { } da ? Row("Depth Anything only", da.Result, da.Summary, false) : Missing("Depth Anything only"));
+        _rows.Add(o.DepthAnythingOnly is { } da ? Row("Depth Anything V3 only", da.Result, da.Summary, false) : Missing("Depth Anything V3 only"));
         _rows.Add(Row("Pixel fusion", fr, f, false));
         _rows.Add(new RawRow("FINAL (best of each)", L.ValueMm, W.ValueMm, H.ValueMm, o.FinalBoxVolumeLitres, o.FinalIsValid ? "valid" : "check", true));
 
@@ -421,8 +437,12 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         RefreshFormatted();
         State = o.FinalIsValid ? "MEASURED" : "CHECK RESULT";
         StatusMessage = $"Collaborative result: {L.ValueMm:F0} × {W.ValueMm:F0} × {H.ValueMm:F0} mm, box {o.FinalBoxVolumeLitres:F1} L" +
-                        (f is not null ? $", occupied {f.OccupiedVolumeLitres:F1} L." : ".");
+                        (f is not null ? $", occupied {f.OccupiedVolumeLitres:F1} L." : ".") +
+                        SubtractionNote(f);
     }
+
+    private static string SubtractionNote(FusedVolumeSummary? f) =>
+        f is { BackgroundApplied: true } ? $" Image subtraction applied ({f.BackgroundPointsRemoved:N0} empty-scene points ignored)." : string.Empty;
 
     private void ApplyWarnings(MeasurementResult r)
     {

@@ -192,7 +192,9 @@ public sealed record FusedVolumeSummary(
     double ModelFitScore = double.NaN,
     string? ModelNote = null,
     int NoisePointsRemoved = 0,
-    bool RegionApplied = false)
+    bool RegionApplied = false,
+    int BackgroundPointsRemoved = 0,
+    bool BackgroundApplied = false)
 {
     /// <summary>Occupied volume as a fraction of the box volume (1 = a solid box, low = an open frame such as a trolley).</summary>
     public double FillRatio => BoxVolumeLitres > 1e-9 ? OccupiedVolumeLitres / BoxVolumeLitres : 0;

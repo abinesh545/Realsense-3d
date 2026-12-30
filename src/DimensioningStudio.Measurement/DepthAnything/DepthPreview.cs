@@ -8,7 +8,8 @@ namespace DimensioningStudio.Measurement.DepthAnything;
 public static class DepthPreview
 {
     /// <summary>Near = red/yellow, far = blue (turbo-like), robust 2–98 % range, no data = black.</summary>
-    public static BgraImage Colorize(float[] depth, int w, int h)
+    /// <param name="background">Image subtraction mask (true = empty scene): those pixels are drawn dark grey.</param>
+    public static BgraImage Colorize(float[] depth, int w, int h, bool[]? background = null)
     {
         var px = new byte[w * h * 4];
         var vals = new List<float>(w * h / 16);
@@ -23,6 +24,11 @@ public static class DepthPreview
             px[o + 3] = 255;
             float z = depth[i];
             if (z <= 0) continue;
+            if (background is not null && background[i])
+            {
+                px[o] = px[o + 1] = px[o + 2] = 38; // subtracted: part of the empty scene
+                continue;
+            }
             float t = 1f - Math.Clamp((z - lo) / (hi - lo), 0f, 1f);
             var (r, g, b) = Turbo(t);
             px[o] = b; px[o + 1] = g; px[o + 2] = r;

@@ -167,6 +167,7 @@ public partial class App : Application
             {
                 int started = await cameraVm.RestoreInUseCamerasAsync();
                 Log.Information("Restored {Count} in-use camera(s) at startup.", started);
+                await _serviceProvider!.GetRequiredService<SavedCalibrationLoader>().LoadMissingAsync();
                 if (started > 0) Current?.Dispatcher.BeginInvoke(() => mainVm.Navigate("Calibration"));
                 return;
             }
@@ -175,6 +176,7 @@ public partial class App : Application
             if (hardware.Count != 1) return;
             await Task.Run(() => cameraManager.ConnectCameraAsync(hardware[0].SerialNumber, settings.ToStreamProfileConfig()));
             Log.Information("Auto-connected {Camera} at startup.", hardware[0].DisplayName);
+            await _serviceProvider!.GetRequiredService<SavedCalibrationLoader>().LoadMissingAsync();
             Current?.Dispatcher.BeginInvoke(() => mainVm.Navigate("Calibration"));
         }
         catch (Exception ex)
@@ -343,7 +345,7 @@ public partial class App : Application
             for (int i = 0; i < 6 && camVm.Slots.Count(s => s.IsPresent && !s.IsSimulated) < 2; i++)
             {
                 await Task.Delay(1000);
-                camVm.RefreshDevicesCommand.Execute(null);
+                await camVm.RefreshDevicesCommand.ExecuteAsync(null);
             }
             var slots = camVm.Slots.Where(s => s.IsPresent && !s.IsSimulated).Take(2).ToList();
             Log.Information("DUAL: {Count} camera(s): {List}", slots.Count, string.Join(", ", slots.Select(s => $"{s.Label}={s.SerialNumber} USB {s.UsbDescriptor}")));
@@ -462,7 +464,7 @@ public partial class App : Application
             for (int i = 0; i < 6 && camVm.Slots.Count(s => s.IsPresent && !s.IsSimulated) < 2; i++)
             {
                 await Task.Delay(1000);
-                camVm.RefreshDevicesCommand.Execute(null);
+                await camVm.RefreshDevicesCommand.ExecuteAsync(null);
             }
             var slots = camVm.Slots.Where(s => s.IsPresent && !s.IsSimulated).Take(2).ToList();
             Log.Information("DUALM: {Count} camera(s): {List}", slots.Count, string.Join(", ", slots.Select(s => $"{s.Label}={s.SerialNumber} USB {s.UsbDescriptor}")));
@@ -541,6 +543,29 @@ public partial class App : Application
             await Task.Delay(2000);
             Log.Information("DUALM: dual available={Avail} | {Text}", ms.IsDualCameraAvailable, ms.DualCameraStatusText);
             SaveWindowSnapshot("dualm_live.png");
+
+            // --capture-background: take what is in view now as the empty scene, then measure against it.
+            var bg = _serviceProvider!.GetRequiredService<IBackgroundService>();
+            if (Environment.GetCommandLineArgs().Contains("--capture-background", StringComparer.OrdinalIgnoreCase))
+            {
+                await ms.MeasureCommand.ExecuteAsync(null);
+                LogResult("BEFORE SUBTRACTION", ms.CurrentResult);
+                await Task.Delay(500);
+                mainVm.Navigate("Viewer3D");
+                mainVm.Viewer3DVm.ShowMeasurementCloud = false;
+                await Task.Delay(2500);
+                SaveWindowSnapshot("bg_viewer_before.png");
+                await ms.Background!.CaptureCommand.ExecuteAsync(null);
+                Log.Information("DUALM: background: {Text}", ms.Background.StatusText);
+                await Task.Delay(2500);
+                SaveWindowSnapshot("bg_viewer_after.png");
+                mainVm.Viewer3DVm.ShowMeasurementCloud = true;
+                mainVm.Navigate("MeasurementStudio");
+                ms.ClearMeasurementCommand.Execute(null);
+                await Task.Delay(1500);
+                SaveWindowSnapshot("bg_studio_live.png");
+            }
+            Log.Information("DUALM: image subtraction on={On}, cameras={N}", bg.Enabled, bg.Models.Count);
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             await ms.MeasureCommand.ExecuteAsync(null);
@@ -897,6 +922,18 @@ public partial class App : Application
                     try { await settingsService.SaveAsync(settingsService.Current); } catch { /* best effort */ }
                 });
             }));
+        services.AddSingleton<IBackgroundService>(sp => new BackgroundService(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DimensioningStudio", "backgrounds"),
+            settingsService.Current.BackgroundSubtraction,
+            enabled =>
+            {
+                settingsService.Current.BackgroundSubtraction = enabled;
+                _ = Task.Run(async () =>
+                {
+                    try { await settingsService.SaveAsync(settingsService.Current); } catch { /* best effort */ }
+                });
+            }));
+        services.AddSingleton<BackgroundSubtractionViewModel>();
         services.AddSingleton(sp => new WorldCalibrationService(
             sp.GetRequiredService<ArucoBoardPoseEstimator>(),
             sp.GetRequiredService<IPointCloudGenerator>()));
@@ -922,6 +959,7 @@ public partial class App : Application
         services.AddSingleton<ICalibrationRepository>(sp =>
             new SqliteCalibrationRepository(sp.GetRequiredService<SqliteDatabase>()));
         services.AddSingleton<IActiveCalibrationService, ActiveCalibrationService>();
+        services.AddSingleton<SavedCalibrationLoader>();
 
         services.AddSingleton<CameraManagementViewModel>();
         services.AddSingleton<LiveVisionViewModel>();
@@ -944,8 +982,11 @@ public partial class App : Application
             sp.GetRequiredService<ObjectSegmentationService>(),
             sp.GetRequiredService<CaptureMeasurementService>(),
             page => sp.GetRequiredService<MainViewModel>().Navigate(page),
-            sp.GetRequiredService<IMeasurementRegionService>()));
-        // Depth Anything V3 (DA3) sections (section 2: DA only, section 3: DA + RealSense).
+            sp.GetRequiredService<IMeasurementRegionService>(),
+            sp.GetRequiredService<IBackgroundService>(),
+            sp.GetRequiredService<BackgroundSubtractionViewModel>(),
+            sp.GetRequiredService<SavedCalibrationLoader>()));
+        // Depth Anything V3 (DA3) sections (section 2: DA V3 only, section 3: DA V3 + RealSense), both with image subtraction.
         services.AddSingleton(_ => new DepthAnythingMeasurementService(settingsService.Current.DepthAnythingModelPath));
         services.AddSingleton(sp => new DepthAnythingSectionViewModel(
             sp.GetRequiredService<ICameraManager>(),
@@ -954,7 +995,9 @@ public partial class App : Application
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<DepthAnythingMeasurementService>(),
             page => sp.GetRequiredService<MainViewModel>().Navigate(page),
-            sp.GetRequiredService<IMeasurementRegionService>()));
+            sp.GetRequiredService<IMeasurementRegionService>(),
+            sp.GetRequiredService<IBackgroundService>(),
+            sp.GetRequiredService<BackgroundSubtractionViewModel>()));
         services.AddSingleton(sp => new CollaborativeSectionViewModel(
             sp.GetRequiredService<ICameraManager>(),
             sp.GetRequiredService<IActiveCalibrationService>(),
@@ -962,7 +1005,9 @@ public partial class App : Application
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<DepthAnythingMeasurementService>(),
             page => sp.GetRequiredService<MainViewModel>().Navigate(page),
-            sp.GetRequiredService<IMeasurementRegionService>()));
+            sp.GetRequiredService<IMeasurementRegionService>(),
+            sp.GetRequiredService<IBackgroundService>(),
+            sp.GetRequiredService<BackgroundSubtractionViewModel>()));
         services.AddSingleton(sp => new MeasurementHistoryViewModel(
             sp.GetRequiredService<IMeasurementRepository>(),
             sp.GetRequiredService<ICalibrationRepository>(),

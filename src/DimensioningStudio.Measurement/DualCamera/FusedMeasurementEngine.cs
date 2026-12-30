@@ -112,13 +112,14 @@ public static class FusedMeasurementEngine
         var scene = new List<ScenePoint>(views.Count * Math.Min(o.MaxPointsPerView, 150_000) / 3);
         var scenePerCam = new int[views.Count];
         var rejectedPerCam = new int[views.Count];
+        var backgroundPerCam = new int[views.Count];
         var residuals = new List<float>();
         var correction = request.Correction is { IsActive: true } c ? c : null;
         var display = new DisplayCollector(o.DisplayMaxPoints);
 
         for (int ci = 0; ci < views.Count; ci++)
         {
-            CollectViewPoints(views, ci, o, sharedCenter, correction, region, scene, residuals, display, out scenePerCam[ci], out rejectedPerCam[ci]);
+            CollectViewPoints(views, ci, o, sharedCenter, correction, region, scene, residuals, display, out scenePerCam[ci], out rejectedPerCam[ci], out backgroundPerCam[ci]);
         }
 
         // ---------------------------------------------------------------- 2. voxel merge + spatial noise filter
@@ -201,12 +202,15 @@ public static class FusedMeasurementEngine
             }
 
         string serials = string.Join(" + ", views.Select(v => v.SerialNumber));
+        bool backgroundApplied = views.Any(v => v.BackgroundMask is not null);
         double validDepth = views.Average(v => v.ValidDepthPercentage);
 
         if (selected.Count < o.MinObjectVoxels)
         {
             string why = voxels.Count == 0
-                ? (region is not null
+                ? (backgroundApplied
+                    ? "Nothing new compared with the empty scene. Place the object in view of both cameras, or capture the empty scene again if the object was already there."
+                    : region is not null
                     ? "No points above the floor inside the crop box. Move or enlarge the crop box in the 3D viewer, or switch it off."
                     : "No points above the floor in either camera's view. Place the object in the shared field of view of both cameras.")
                 : $"No object large enough was found above the floor ({selected.Count} voxels in the best of {componentCount} regions).";
@@ -333,7 +337,9 @@ public static class FusedMeasurementEngine
             ModelFitScore: fit.FitScore,
             ModelNote: string.Join(" ", new[] { model.Rule }.Concat(fit.Notes)),
             NoisePointsRemoved: noiseTotal,
-            RegionApplied: region is not null);
+            RegionApplied: region is not null,
+            BackgroundPointsRemoved: backgroundPerCam.Sum(),
+            BackgroundApplied: backgroundApplied);
 
         var quality = new MeasurementQualityReport(
             ValidDepthPercentage: validDepth,
@@ -453,7 +459,8 @@ public static class FusedMeasurementEngine
         List<float> residuals,
         DisplayCollector display,
         out int scenePoints,
-        out int rejected)
+        out int rejected,
+        out int background)
     {
         var view = views[ci];
         var intr = view.Intrinsics;
@@ -492,6 +499,8 @@ public static class FusedMeasurementEngine
 
         scenePoints = 0;
         rejected = 0;
+        background = 0;
+        var backgroundMask = view.BackgroundMask;
         int residualTick = 0;
 
         for (int y = 0; y < h; y += stride)
@@ -506,9 +515,18 @@ public static class FusedMeasurementEngine
                 var pw = Vector3.Transform(pc, view.CameraToWorld);
                 float dx = pw.X - sharedCenter.X, dy = pw.Y - sharedCenter.Y;
                 if ((dx * dx) + (dy * dy) > radius2) continue;
+                bool isBackground = backgroundMask is not null && backgroundMask[(y * w) + x];
                 if (pw.Z < floorCut || pw.Z > maxH)
                 {
+                    if (isBackground) continue; // subtracted: the measurement cloud shows only what is new
                     if (pw.Z < floorCut && pw.Z > -0.03f) display.Add(pw, PointRole.Floor);
+                    continue;
+                }
+
+                // Image subtraction: this pixel already looked like this in the empty scene.
+                if (isBackground)
+                {
+                    background++;
                     continue;
                 }
 

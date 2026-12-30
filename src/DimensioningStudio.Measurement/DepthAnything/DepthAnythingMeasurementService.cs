@@ -39,7 +39,11 @@ public sealed record CollaborativeMeasurementOutcome(
     BgraImage SourceMap);
 
 /// <summary>
-/// Runs the two Depth Anything measurement methods on bursts captured from every world-calibrated camera.
+/// Runs the two Depth Anything V3 measurement methods on bursts captured from every world-calibrated camera.
+/// <para>Image subtraction: when an empty-scene reference is passed (<c>backgroundFor</c>), every view — RealSense,
+/// Depth Anything and fused — gets the camera's background mask, so pixels that look exactly like the empty scene
+/// (floor clutter, walls, table legs, cables) never become object points. The mask is decided on the RealSense depth
+/// where it is valid and on the view's own depth in RealSense holes, so Depth Anything's hole fill is subtracted too.</para>
 /// Both reuse the dual-camera fused engine (<see cref="FusedMeasurementEngine"/>: ArUco world frame, cross-view
 /// filtering, category models, box / envelope / occupied volumes); they differ in the depth image each camera
 /// contributes.
@@ -75,7 +79,8 @@ public sealed class DepthAnythingMeasurementService : IDisposable
         MeasurementMode mode,
         AppSettings settings,
         DepthAnchorMode anchor,
-        MeasurementRegion? region = null)
+        MeasurementRegion? region = null,
+        Func<string, BackgroundModel?>? backgroundFor = null)
     {
         var est = RequireEstimator();
         var rsViews = BuildRealSenseViews(captures);
@@ -85,10 +90,11 @@ public sealed class DepthAnythingMeasurementService : IDisposable
             throw new InvalidOperationException("Depth Anything could not be scaled to metres for any camera: " +
                                                 string.Join(" | ", reports.Select(r => $"{r.Label}: {r.Alignment.Failure}")));
 
-        var outcome = RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V3");
+        var bgWarnings = AttachBackgrounds(rsViews, daViews, backgroundFor);
+        var outcome = RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V3", bgWarnings);
         var views = outcome.AlignedViews ?? daViews;
         var overlay = DualCameraMeasurementService.RenderOverlay(views, outcome);
-        var depthImg = DepthPreview.Compose(daViews.Select(v => DepthPreview.Colorize(v.DepthMeters, v.Width, v.Height)).ToList());
+        var depthImg = DepthPreview.Compose(daViews.Select(v => DepthPreview.Colorize(v.DepthMeters, v.Width, v.Height, v.BackgroundMask)).ToList());
         return new DepthAnythingMeasurementOutcome(outcome, views, reports, overlay, depthImg);
     }
 
@@ -100,7 +106,8 @@ public sealed class DepthAnythingMeasurementService : IDisposable
         MeasurementMode mode,
         AppSettings settings,
         MeasurementRegion? region = null,
-        DepthFusionOptions? fusionOptions = null)
+        DepthFusionOptions? fusionOptions = null,
+        Func<string, BackgroundModel?>? backgroundFor = null)
     {
         var est = RequireEstimator();
         var rsViews = BuildRealSenseViews(captures);
@@ -129,13 +136,18 @@ public sealed class DepthAnythingMeasurementService : IDisposable
             sourcePanels.Add(DepthPreview.SourceMap(v, fusion));
         }
 
-        var fused = RunEngine(fusedViews, captures, category, mode, settings, region, "Depth Anything + RealSense");
+        var bgWarnings = AttachBackgrounds(rsViews, fusedViews, backgroundFor);
+        var fused = RunEngine(fusedViews, captures, category, mode, settings, region, "Depth Anything V3 + RealSense", bgWarnings);
 
-        FusedMeasurementOutcome? rsOnly = TryRun(() => RunEngine(rsViews, captures, category, mode, settings, region, null));
+        // The comparison methods see the same empty-scene subtraction, so the three rows stay comparable.
+        var rsMasked = rsViews.ToList();
+        AttachBackgrounds(rsViews, rsMasked, backgroundFor);
+        FusedMeasurementOutcome? rsOnly = TryRun(() => RunEngine(rsMasked, captures, category, mode, settings, region, null, bgWarnings));
         FusedMeasurementOutcome? daOnly = TryRun(() =>
         {
             var (daViews, _) = BuildDepthAnythingViews(rsViews, predictions, DepthAnchorMode.Auto);
-            return daViews.Count > 0 ? RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V3") : null;
+            AttachBackgrounds(rsViews, daViews, backgroundFor);
+            return daViews.Count > 0 ? RunEngine(daViews, captures, category, mode, settings, region, "Depth Anything V3", bgWarnings) : null;
         });
 
         var (final, valid, findings) = Reconcile(fused, rsOnly, daOnly, reports);
@@ -229,6 +241,41 @@ public sealed class DepthAnythingMeasurementService : IDisposable
 
     // ================================================================ helpers
 
+    /// <summary>
+    /// Image subtraction for the Depth Anything methods. Replaces each view in <paramref name="views"/> with a copy that
+    /// carries its camera's empty-scene mask. The decision uses the camera's RealSense depth where it is valid (the
+    /// empty scene was learnt from RealSense depth, so this is the exact comparison) and the view's own metric depth in
+    /// RealSense holes (dark / shiny / occluded pixels that Depth Anything filled). Returns one warning per camera that
+    /// has to be measured without subtraction; empty when subtraction is off.
+    /// </summary>
+    public static List<string> AttachBackgrounds(
+        IReadOnlyList<FusedDepthView> realSenseViews, IList<FusedDepthView> views, Func<string, BackgroundModel?>? backgroundFor)
+    {
+        var warnings = new List<string>();
+        if (backgroundFor is null) return warnings;
+        for (int i = 0; i < views.Count; i++)
+        {
+            var v = views[i];
+            if (backgroundFor(v.SerialNumber) is not { } model)
+            {
+                warnings.Add($"Image subtraction skipped for {v.Label}: no empty scene captured for this camera.");
+                continue;
+            }
+            var rs = realSenseViews.FirstOrDefault(r => string.Equals(r.SerialNumber, v.SerialNumber, StringComparison.OrdinalIgnoreCase));
+            var decision = v.DepthMeters;
+            if (rs is not null && rs.DepthMeters.Length == v.DepthMeters.Length && !ReferenceEquals(rs.DepthMeters, v.DepthMeters))
+            {
+                decision = new float[v.DepthMeters.Length];
+                for (int k = 0; k < decision.Length; k++)
+                    decision[k] = rs.DepthMeters[k] > 0 ? rs.DepthMeters[k] : v.DepthMeters[k];
+            }
+            var match = BackgroundSubtractor.Match(model, decision, v.Width, v.Height);
+            if (match.IsUsable) views[i] = v.WithBackground(match.Mask);
+            else warnings.Add($"Image subtraction skipped for {v.Label}: {match.Problem}.");
+        }
+        return warnings.Distinct().ToList();
+    }
+
     private DepthAnythingEstimator RequireEstimator() =>
         _estimator ?? throw new InvalidOperationException(StatusText);
 
@@ -267,10 +314,13 @@ public sealed class DepthAnythingMeasurementService : IDisposable
         MeasurementMode mode,
         AppSettings settings,
         MeasurementRegion? region,
-        string? methodTag)
+        string? methodTag,
+        IReadOnlyList<string>? extraWarnings = null)
     {
         var outcome = FusedMeasurementEngine.Measure(new FusedMeasurementRequest(
             views, category, mode, captures[0].Calibration.Id, null, DualCameraMeasurementService.OptionsFrom(settings), region));
+        if (extraWarnings is { Count: > 0 } && outcome.Result.Quality is { } q)
+            outcome = outcome with { Result = outcome.Result with { Quality = q with { Warnings = [.. extraWarnings, .. q.Warnings] } } };
         if (methodTag is null) return outcome;
         var res = outcome.Result with { ValidationNotes = $"[{methodTag}] {outcome.Result.ValidationNotes}" };
         return outcome with { Result = res };

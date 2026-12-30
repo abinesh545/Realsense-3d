@@ -11,6 +11,7 @@ using DimensioningStudio.Core.Camera;
 using DimensioningStudio.Core.Configuration;
 using DimensioningStudio.Core.Measurement;
 using DimensioningStudio.Core.Vision;
+using DimensioningStudio.Measurement;
 
 namespace DimensioningStudio.App.ViewModels;
 
@@ -44,6 +45,10 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IPageLifecycle
     private readonly IActiveCalibrationService _activeCalibration;
     private readonly IActiveMeasurementService _activeMeasurement;
     private readonly IMeasurementRegionService? _regionService;
+    private readonly IBackgroundService? _backgroundService;
+
+    /// <summary>Image subtraction controls (shared with Measurement Studio).</summary>
+    public BackgroundSubtractionViewModel? Background { get; }
     private bool _syncingRegion;
     private CancellationTokenSource? _regionPersistCts;
 
@@ -177,8 +182,13 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IPageLifecycle
         ISettingsService settingsService,
         IActiveCalibrationService activeCalibration,
         IActiveMeasurementService activeMeasurement,
-        IMeasurementRegionService? regionService = null)
+        IMeasurementRegionService? regionService = null,
+        IBackgroundService? backgroundService = null,
+        BackgroundSubtractionViewModel? background = null)
     {
+        _backgroundService = backgroundService;
+        Background = background;
+        if (backgroundService is not null) backgroundService.Changed += (_, _) => RunOnUi(RegenerateFromLastFrame);
         _regionService = regionService;
         _cameraManager = cameraManager;
         _generator = generator;
@@ -558,7 +568,7 @@ public sealed partial class Viewer3DViewModel : ObservableObject, IPageLifecycle
         {
             try
             {
-                var cloud = _generator.Generate(frame, opts);
+                var cloud = _generator.Generate(BackgroundPreview.Subtract(_backgroundService, frame, dimColor: false), opts);
                 _clouds[serial] = cloud;
                 bool isPrimary = string.Equals(serial, _cameraManager.ActiveCameraSerialNumber, StringComparison.OrdinalIgnoreCase);
 

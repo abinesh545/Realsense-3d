@@ -31,18 +31,14 @@
                 <Button Style="{StaticResource SecondaryButton}" Content="Refresh Devices"
                         Command="{Binding RefreshDevicesCommand}" />
             </StackPanel>
-            <StackPanel>
-                <TextBlock Style="{StaticResource PageTitle}" Text="Camera Management" />
-                <TextBlock Style="{StaticResource PageSubtitle}">
-                    <Run Text="{Binding SummaryText, Mode=OneWay}" /><Run Text="  •  " /><Run Text="{Binding BackendMessage, Mode=OneWay}" />
-                </TextBlock>
-            </StackPanel>
+            <TextBlock Style="{StaticResource PageTitle}" Text="Camera Management" VerticalAlignment="Center" />
         </DockPanel>
 
-        <!-- Status Banner -->
-        <Border Grid.Row="1" Background="#16202C" BorderBrush="{StaticResource BorderSubtleBrush}"
-                BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,14">
-            <TextBlock Text="{Binding StatusBanner}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        <!-- Error line: only shown when something failed (start/stop/apply). -->
+        <Border Grid.Row="1" Background="#3F1D1D" BorderBrush="#7F2A2A"
+                BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,14"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding ErrorMessage}" FontSize="12" Foreground="#FCA5A5" TextWrapping="Wrap" />
         </Border>
 
         <!-- Body -->
@@ -58,8 +54,19 @@
                 <StackPanel>
                     <Border Style="{StaticResource CardBorder}" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource CardTitle}" Text="CAMERAS — SWITCH EACH ONE ON / OFF" />
-
+                            <TextBlock Text="No cameras detected. Connect a D405 and click Refresh Devices." FontSize="12"
+                                       Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Slots.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <ListBox x:Name="SlotList" ItemsSource="{Binding Slots}" SelectedItem="{Binding SelectedSlot}"
                                      Background="Transparent" BorderThickness="0" MinHeight="60"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -100,9 +107,6 @@
                                                                   IsChecked="{Binding IsInUse, Mode=TwoWay}"
                                                                   IsEnabled="{Binding IsPresent}"
                                                                   ToolTip="Switch this camera on (stream) or off. Other cameras are not affected." />
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" FontSize="10.5" FontWeight="SemiBold"
-                                                               VerticalAlignment="Center" Margin="0,0,8,0"
-                                                               Foreground="{Binding ConnectionState, Converter={StaticResource StateToBrush}}" />
                                                     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                                                         <Run Text="{Binding Label, Mode=OneWay}" FontWeight="Bold" FontSize="13" Foreground="{Binding AccentBrush, Mode=OneWay}" />
                                                         <Run Text="  " /><Run Text="{Binding DisplayName, Mode=OneWay}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
@@ -110,11 +114,7 @@
                                                 </DockPanel>
                                                 <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0">
                                                     <Run Text="S/N " /><Run Text="{Binding SerialNumber, Mode=OneWay}" />
-                                                    <Run Text="  •  FW " /><Run Text="{Binding FirmwareVersion, Mode=OneWay}" />
-                                                    <Run Text="  •  USB " /><Run Text="{Binding UsbDescriptor, Mode=OneWay}" />
                                                 </TextBlock>
-                                                <TextBlock FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0"
-                                                           Text="{Binding CalibrationText}" />
                                                 <DockPanel Margin="0,6,0,0">
                                                     <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Make primary"
                                                             Padding="8,2" FontSize="11" Command="{Binding MakePrimaryCommand}"
@@ -145,9 +145,6 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap">
-                                Click a card to edit that camera's settings below. Up to <Run Text="{Binding MaxSupportedCameras, Mode=OneWay}" /> cameras can stream at once.
-                            </TextBlock>
                         </StackPanel>
                     </Border>
 

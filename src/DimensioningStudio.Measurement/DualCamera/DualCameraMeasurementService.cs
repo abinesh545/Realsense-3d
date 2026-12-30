@@ -39,7 +39,8 @@ public static class DualCameraMeasurementService
         OperatorBoundaryCorrection? correction,
         AppSettings settings,
         out IReadOnlyList<FusedDepthView> views,
-        MeasurementRegion? region = null)
+        MeasurementRegion? region = null,
+        Func<string, BackgroundModel?>? backgroundFor = null)
     {
         var usable = captures.Where(c => c.Frames.Count > 0 && HasWorldCalibration(c.Calibration)).ToList();
         if (usable.Count == 0)
@@ -51,12 +52,43 @@ public static class DualCameraMeasurementService
             c.Frames,
             FloorCalibrator.ArrayToMatrix(c.Calibration.CameraToFloorTransform4x4),
             c.Calibration.WorldPose)).ToList();
+        var backgroundWarnings = ApplyBackgrounds(built, backgroundFor);
         FusedViewDump.SaveIfRequested(built);
         for (int i = 0; i < usable.Count; i++) FusedViewDump.SaveFramesIfRequested(i, usable[i].Frames);
         var outcome = FusedMeasurementEngine.Measure(new FusedMeasurementRequest(
             built, objectCategory, mode, usable[0].Calibration.Id, correction, OptionsFrom(settings), region));
         views = outcome.AlignedViews ?? built;
+        if (backgroundWarnings.Count > 0 && outcome.Result.Quality is { } q)
+        {
+            outcome = outcome with
+            {
+                Result = outcome.Result with { Quality = q with { Warnings = [.. backgroundWarnings, .. q.Warnings] } }
+            };
+        }
         return outcome;
+    }
+
+    /// <summary>
+    /// Attaches the background mask of every camera that has a usable empty-scene reference. Returns a warning for
+    /// each camera that has to be measured without one.
+    /// </summary>
+    private static List<string> ApplyBackgrounds(List<FusedDepthView> views, Func<string, BackgroundModel?>? backgroundFor)
+    {
+        var warnings = new List<string>();
+        if (backgroundFor is null) return warnings;
+        for (int i = 0; i < views.Count; i++)
+        {
+            var v = views[i];
+            if (backgroundFor(v.SerialNumber) is not { } model)
+            {
+                warnings.Add($"Image subtraction skipped for {v.Label}: no empty scene captured for this camera.");
+                continue;
+            }
+            var match = BackgroundSubtractor.Match(model, v.DepthMeters, v.Width, v.Height);
+            if (match.IsUsable) views[i] = v.WithBackground(match.Mask);
+            else warnings.Add($"Image subtraction skipped for {v.Label}: {match.Problem}.");
+        }
+        return warnings;
     }
 
     /// <summary>

@@ -64,6 +64,16 @@ public sealed class FusedDepthView
     /// <summary>Pixels dropped by the temporal stability filter (depth jumped between frames).</summary>
     public int UnstablePixels { get; }
 
+    /// <summary>
+    /// Image subtraction: true where the pixel shows the empty scene. Those pixels never become object points, but
+    /// their depth stays available for floor levelling and for the other cameras' free-space test.
+    /// </summary>
+    public bool[]? BackgroundMask { get; init; }
+
+    /// <summary>Same view with a background mask attached.</summary>
+    public FusedDepthView WithBackground(bool[] mask) =>
+        new(SerialNumber, Label, Intrinsics, DepthMeters, CameraToWorld, WorldPose, ReferenceFrame, FramesUsed, UnstablePixels) { BackgroundMask = mask };
+
     public float DepthAt(int x, int y) => DepthMeters[(y * Width) + x];
 
     /// <summary>Projects a world point into this camera. Returns false when it is behind the camera.</summary>

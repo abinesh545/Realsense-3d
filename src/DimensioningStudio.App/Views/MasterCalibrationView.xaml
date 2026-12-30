@@ -1,0 +1,286 @@
+<UserControl x:Class="DimensioningStudio.App.Views.MasterCalibrationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="MiniLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+            <Setter Property="Margin" Value="0,6,0,1" />
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- Header -->
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource SecondaryButton}" Content="Inspect in 3D Viewer"
+                            Command="{Binding OpenIn3DViewerCommand}" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource PrimaryButton}" Content="Go to Measurement Studio  →"
+                            Command="{Binding GoToMeasurementCommand}" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Style="{StaticResource PageTitle}" Text="Master Calibration" />
+                    <TextBlock Style="{StaticResource PageSubtitle}" Text="{Binding CameraBanner}" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Status Banner -->
+            <Border Background="#16202C" BorderBrush="{StaticResource BorderSubtleBrush}"
+                    BorderThickness="1" CornerRadius="5" Padding="12,8" Margin="0,0,0,14">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Padding="8,2" CornerRadius="3" Background="{StaticResource BgElevatedBrush}">
+                        <TextBlock Text="{Binding CurrentStatus}" FontSize="11" FontWeight="Bold"
+                                   Foreground="{StaticResource AccentCyanBrush}" />
+                    </Border>
+                    <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="360" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Step 1, one tile per camera in use -->
+                <Border Grid.Column="0" Style="{StaticResource CardBorder}" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="STEP 1 — ARUCO BOARD WORLD CALIBRATION" />
+                        <TextBlock FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="Lay the selected printed ArUco board flat on the floor where every camera in use can see it, and keep the cameras still. When each live view shows the board in green, click Calibrate. All cameras are located in the same board world frame; the floor height is taken from each camera's depth." />
+
+                        <TextBlock Text="No camera in use — switch a camera on in Camera Management." Foreground="{StaticResource TextMutedBrush}"
+                                   HorizontalAlignment="Center" Margin="0,40"
+                                   Visibility="{Binding HasTiles, Converter={StaticResource InvertBoolToVis}}" />
+
+                        <ItemsControl ItemsSource="{Binding Tiles}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding DataContext.TileColumns, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#0F141A" BorderBrush="{Binding AccentBrush}" BorderThickness="1" CornerRadius="5"
+                                            Padding="8" Margin="0,0,8,8" VerticalAlignment="Top">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,2">
+                                                <Border DockPanel.Dock="Right" Padding="5,1" CornerRadius="3" Background="#1E3A5F" VerticalAlignment="Center"
+                                                        Visibility="{Binding IsPrimary, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="PRIMARY" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" />
+                                                </Border>
+                                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Label, Mode=OneWay}" FontWeight="Bold" FontSize="13" Foreground="{Binding AccentBrush, Mode=OneWay}" />
+                                                    <Run Text="  S/N " FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" /><Run Text="{Binding SerialNumber, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,6">
+                                                <Button Style="{StaticResource SecondaryButton}" Content="Make primary"
+                                                        Padding="8,2" FontSize="11" Command="{Binding MakePrimaryCommand}" Margin="0,0,6,0"
+                                                        Visibility="{Binding IsPrimary, Converter={StaticResource InvertBoolToVis}}" />
+                                                <Button Style="{StaticResource SecondaryButton}" Content="Calibrate this camera"
+                                                        Padding="8,2" FontSize="11" Command="{Binding CalibrateCommand}" />
+                                            </StackPanel>
+
+                                            <Border Background="#0B0F14" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="3">
+                                                <Grid MinHeight="120">
+                                                    <Image Source="{Binding LiveOverlayImage}" Stretch="Uniform" MaxHeight="400" />
+                                                    <TextBlock Text="Waiting for the live camera feed…" Foreground="{StaticResource TextMutedBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding LiveOverlayImage}" Value="{x:Null}">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock Text="{Binding LiveDetectionText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,5,0,4">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#FCD34D" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding LiveBoardSolved}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource StatusGoodBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap" />
+
+                                            <!-- 6-DoF result -->
+                                            <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4"
+                                                    Padding="10" Margin="0,6,0,0" Visibility="{Binding HasPose, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource MiniLabel}" Margin="0,0,0,1" Text="POSITION IN WORLD (6-DoF translation)" />
+                                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="13" Text="{Binding PositionText}" TextWrapping="Wrap" />
+                                                    <TextBlock Style="{StaticResource MiniLabel}" Text="ORIENTATION (roll / pitch / yaw, Z-Y-X)" />
+                                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="12.5" Text="{Binding RotationText}" TextWrapping="Wrap" />
+                                                    <TextBlock Style="{StaticResource MiniLabel}" Text="HEIGHT ABOVE FLOOR" />
+                                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="12.5" Text="{Binding HeightText}" />
+                                                    <TextBlock FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Text="{Binding TiltText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                    <TextBlock Style="{StaticResource MiniLabel}" Text="DEPTH FLOOR REFINEMENT" />
+                                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"
+                                                               Text="{Binding DepthFloorText}" TextWrapping="Wrap" />
+                                                    <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"
+                                                               Text="{Binding DetectionText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                                    <TextBlock FontSize="11" Foreground="#FDE68A" TextWrapping="Wrap" Text="{Binding WarningsText}" Margin="0,6,0,0"
+                                                               Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVis}}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <DockPanel Margin="0,4,0,10">
+                            <CheckBox DockPanel.Dock="Right" Content="Live detection" IsChecked="{Binding IsLivePreviewEnabled}"
+                                      Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Frames to average" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBox Text="{Binding FramesToCapture}" Width="50" Margin="0,0,12,0" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{Binding CalibrateButtonText}"
+                                        Command="{Binding CaptureArucoWorldPoseCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InvertBool}}" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <TextBlock FontSize="12" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap"
+                                   Text="{Binding ArucoStatusText}" Margin="0,0,0,8" />
+
+                        <Border Background="#141B26" BorderBrush="{StaticResource AccentBlueBrush}" BorderThickness="1" CornerRadius="4" Padding="12"
+                                Visibility="{Binding HasRelativePose, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="CAMERA-TO-CAMERA (RELATIVE POSE)" FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,4" />
+                                <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="11.5" Text="{Binding RelativePoseText}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Right: board selection, world map, profiles -->
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="CALIBRATION BOARD" />
+                            <DockPanel Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Auto-detect"
+                                        Command="{Binding AutoDetectBoardCommand}" Padding="8,4" FontSize="11" Margin="6,0,0,0"
+                                        ToolTip="Try every known board on the live view and select the one that is printed." />
+                                <ComboBox ItemsSource="{Binding BoardPresetOptions}" SelectedItem="{Binding SelectedBoardPreset}"
+                                          DisplayMemberPath="DisplayName" />
+                            </DockPanel>
+                            <TextBlock FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                       Text="{Binding BoardDescriptionText}" Margin="0,0,0,10" />
+                            <UniformGrid Columns="3" Margin="0,0,0,8">
+                                <StackPanel Margin="0,0,4,0">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Dictionary" />
+                                    <ComboBox ItemsSource="{Binding ArucoDictionaryOptions}" SelectedItem="{Binding ArucoDictionary}" />
+                                </StackPanel>
+                                <StackPanel Margin="4,0,4,0">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Marker (mm)" />
+                                    <TextBox Text="{Binding BoardMarkerSizeMm}" />
+                                </StackPanel>
+                                <StackPanel Margin="4,0,0,0">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Gap (mm)" />
+                                    <TextBox Text="{Binding BoardMarkerGapMm}" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <UniformGrid Columns="4">
+                                <StackPanel Margin="0,0,4,0">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Columns" />
+                                    <TextBox Text="{Binding BoardMarkersX}" />
+                                </StackPanel>
+                                <StackPanel Margin="4,0,4,0">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Rows" />
+                                    <TextBox Text="{Binding BoardMarkersY}" />
+                                </StackPanel>
+                                <StackPanel Margin="4,0,4,0">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="First ID" />
+                                    <TextBox Text="{Binding BoardFirstMarkerId}" />
+                                </StackPanel>
+                                <StackPanel Margin="4,0,0,0">
+                                    <TextBlock Style="{StaticResource FieldLabel}" Text="Min seen" />
+                                    <TextBox Text="{Binding BoardMinMarkers}" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <TextBlock FontFamily="{StaticResource MonoFontFamily}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"
+                                       Text="{Binding ArucoBoardText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Margin="0,0,0,14">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource CardBorder}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ArucoWorldMapImage}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="WORLD TOP-DOWN MAP" />
+                            <Image Source="{Binding ArucoWorldMapImage}" Stretch="Uniform" MaxHeight="320" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="CALIBRATION PROFILES" />
+                            <TextBlock Text="Profile name" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <DockPanel Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Save"
+                                        Command="{Binding SaveProfileCommand}" Padding="10,4" Margin="6,0,0,0" />
+                                <TextBox Text="{Binding ProfileName}" />
+                            </DockPanel>
+                            <TextBlock Text="Mounting notes" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                            <TextBox Text="{Binding MountingNotes}" Margin="0,0,0,10" />
+
+                            <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                       Text="Every capture is saved automatically (one profile per camera). Load a saved profile only if that camera has not moved since it was captured." />
+                            <ListBox ItemsSource="{Binding SavedProfiles}" SelectedItem="{Binding SelectedSavedProfile}"
+                                     Background="Transparent" BorderThickness="0" MinHeight="80" MaxHeight="220">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#12171E" BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,5">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" />
+                                                <TextBlock FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0">
+                                                    <Run Text="{Binding CameraSerialNumber, Mode=OneWay}" />
+                                                    <Run Text="  •  " />
+                                                    <Run Text="{Binding Status, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <DockPanel Margin="0,8,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Refresh"
+                                        Command="{Binding LoadSavedProfilesCommand}" Padding="8,4" FontSize="11" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Load &amp; Activate Selected"
+                                        Command="{Binding LoadSelectedProfileCommand}" Margin="0,0,6,0" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

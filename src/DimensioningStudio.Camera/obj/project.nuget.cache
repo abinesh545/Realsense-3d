@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "dgSpecHash": "UpIn9u4F6Fc=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\Surya\\Documents\\Opencode\\Backup\\Realsense_D405_Measurement\\src\\DimensioningStudio.Camera\\DimensioningStudio.Camera.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Surya\\.nuget\\packages\\dotnetwrapper.intel.realsense\\2.58.3\\dotnetwrapper.intel.realsense.2.58.3.nupkg.sha512",
+    "C:\\Users\\Surya\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\8.0.2\\microsoft.extensions.dependencyinjection.abstractions.8.0.2.nupkg.sha512",
+    "C:\\Users\\Surya\\.nuget\\packages\\microsoft.extensions.logging.abstractions\\8.0.2\\microsoft.extensions.logging.abstractions.8.0.2.nupkg.sha512",
+    "C:\\Users\\Surya\\.nuget\\packages\\microsoft.netcore.app.ref\\8.0.34\\microsoft.netcore.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\Surya\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\8.0.34\\microsoft.windowsdesktop.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\Surya\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\8.0.34\\microsoft.aspnetcore.app.ref.8.0.34.nupkg.sha512"
+  ],
+  "logs": []
+}

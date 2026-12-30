@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DimensioningStudio.Vision</RootNamespace>
+    <AssemblyName>DimensioningStudio.Vision</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- ArUco board detection (DICT_5X5_50 etc.) and planar PnP pose solving. -->
+    <PackageReference Include="OpenCvSharp4" Version="4.10.0.20241108" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.10.0.20241108" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DimensioningStudio.Core\DimensioningStudio.Core.csproj" />
+  </ItemGroup>
+</Project>

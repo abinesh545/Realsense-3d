@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DimensioningStudio.Reporting</RootNamespace>
+    <AssemblyName>DimensioningStudio.Reporting</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DimensioningStudio.Core\DimensioningStudio.Core.csproj" />
+  </ItemGroup>
+</Project>

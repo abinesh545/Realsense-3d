@@ -1,0 +1,118 @@
+<UserControl x:Class="DimensioningStudio.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="740" HorizontalAlignment="Left">
+            <TextBlock Style="{StaticResource PageTitle}" Text="Settings" Margin="0,0,0,18" />
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="CAMERA" />
+                    <TextBlock Text="Camera" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding Cameras}" SelectedItem="{Binding SelectedCamera}"
+                              DisplayMemberPath="DisplayText" Margin="0,0,0,4" />
+                    <TextBlock Text="No cameras detected — these values become the defaults for new cameras." FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,4"
+                               Visibility="{Binding HasSelectedCamera, Converter={StaticResource InvertBoolToVis}}" />
+                    <UniformGrid Columns="2" Margin="0,8,0,10">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Resolution (RGB and depth)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding ResolutionOptions}" SelectedItem="{Binding SelectedResolution}" />
+                        </StackPanel>
+                        <StackPanel Margin="8,0,0,0">
+                            <TextBlock Text="Frame Rate (FPS)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding FrameRateOptions}" SelectedItem="{Binding SelectedFps}" />
+                        </StackPanel>
+                    </UniformGrid>
+                    <CheckBox Content="Align Depth to Color" IsChecked="{Binding AlignDepthToColor}" Margin="0,0,0,6" />
+                    <CheckBox Content="Spatial / Temporal / Hole-Filling Filters" IsChecked="{Binding EnablePostProcessing}" Margin="0,0,0,10" />
+                    <StackPanel Visibility="{Binding HasSelectedCamera, Converter={StaticResource BoolToVis}}">
+                        <CheckBox Content="Auto Exposure" IsChecked="{Binding AutoExposure}" Margin="0,0,0,8" />
+                        <UniformGrid Columns="2">
+                            <StackPanel Margin="0,0,8,0">
+                                <TextBlock Text="Manual Exposure (µs)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ManualExposureUs}" IsEnabled="{Binding AutoExposure, Converter={StaticResource InvertBool}}" />
+                            </StackPanel>
+                            <StackPanel Margin="8,0,0,0">
+                                <TextBlock Text="Manual Gain" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ManualGain}" IsEnabled="{Binding AutoExposure, Converter={StaticResource InvertBool}}" />
+                            </StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                    <CheckBox Content="Show a simulated D405 (offline UI test)" IsChecked="{Binding EnableSimulatedCamera}" Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="D405 DEPTH QUALITY THRESHOLDS" />
+                    <UniformGrid Columns="4">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Ideal Min (cm)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding IdealMinRangeCm}" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,0">
+                            <TextBlock Text="Ideal Max (cm)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding IdealMaxRangeCm}" />
+                        </StackPanel>
+                        <StackPanel Margin="4,0,4,0">
+                            <TextBlock Text="Extended Max (cm)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding ExtendedMaxRangeCm}" />
+                        </StackPanel>
+                        <StackPanel Margin="8,0,0,0">
+                            <TextBlock Text="Min Valid Depth (%)" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding MinValidDepthPct}" />
+                        </StackPanel>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="IRREGULAR OBJECT SEGMENTATION (AI)" />
+                    <CheckBox Content="Use AI segmentation for irregular objects"
+                              IsChecked="{Binding UseAiSegmentation}" Margin="0,0,0,8" />
+                    <TextBlock Text="ONNX model path" FontSize="11.5"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                    <TextBox Text="{Binding SegmentationModelPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6" />
+                    <TextBlock Text="{Binding SegmentationModelStatus}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="MEASUREMENT DEFAULTS" />
+                    <UniformGrid Columns="2">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Preferred Display Unit" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding PreferredUnit}" />
+                        </StackPanel>
+                        <StackPanel Margin="8,0,0,0">
+                            <TextBlock Text="Default Measurement Mode" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding DefaultMode}" />
+                        </StackPanel>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource PrimaryButton}" Content="Save Settings"
+                        Command="{Binding SaveSettingsCommand}" Margin="0,0,10,0" />
+                <Button Style="{StaticResource SecondaryButton}" Content="Load Defaults"
+                        Command="{Binding ResetDefaultsCommand}" Margin="0,0,14,0" />
+                <TextBlock Text="{Binding SaveStatus}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" MaxWidth="420">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource StatusGoodBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SaveFailed}" Value="True">
+                                    <Setter Property="Foreground" Value="#FCA5A5" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

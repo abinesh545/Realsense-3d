@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DimensioningStudio.Data</RootNamespace>
+    <AssemblyName>DimensioningStudio.Data</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DimensioningStudio.Core\DimensioningStudio.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+<Application x:Class="DimensioningStudio.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:DimensioningStudio.App.Converters">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/DarkIndustrialTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <conv:InvertBoolConverter x:Key="InvertBool" />
+            <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+            <conv:BoolToVisibilityConverter x:Key="InvertBoolToVis" Invert="True" />
+            <conv:DepthQualityToBrushConverter x:Key="QualityToBrush" />
+            <conv:ConnectionStateToBrushConverter x:Key="StateToBrush" />
+            <conv:EnumEqualsConverter x:Key="EnumEquals" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -34,6 +34,9 @@
         <DataTemplate DataType="{x:Type vm:MeasurementHistoryViewModel}">
             <views:HistoryView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MeasurementLogViewModel}">
+            <views:MeasurementLogView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:PhasePlaceholderViewModel}">
             <views:PhasePlaceholderView />
         </DataTemplate>
@@ -163,6 +166,9 @@
                         <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Measurement History"
                                      IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=History, Mode=OneWay}"
                                      Command="{Binding NavigateCommand}" CommandParameter="History" />
+                        <RadioButton Style="{StaticResource NavItemButton}" GroupName="Nav" Content="Measurement Log"
+                                     IsChecked="{Binding SelectedPage, Converter={StaticResource EnumEquals}, ConverterParameter=MeasurementLog, Mode=OneWay}"
+                                     Command="{Binding NavigateCommand}" CommandParameter="MeasurementLog" />
 
                         <TextBlock Text="SYSTEM" FontSize="10" FontWeight="SemiBold"
                                    Foreground="{StaticResource TextMutedBrush}" Margin="18,16,0,4" />

@@ -18,6 +18,7 @@ public sealed partial class MainViewModel : ObservableObject
     public SettingsViewModel SettingsVm { get; }
     public DepthAnythingSectionViewModel DepthAnythingVm { get; }
     public CollaborativeSectionViewModel CollaborativeVm { get; }
+    public MeasurementLogViewModel MeasurementLogVm { get; }
 
     [ObservableProperty] private object _currentView;
     [ObservableProperty] private string _selectedPage = "CameraManagement";
@@ -35,8 +36,10 @@ public sealed partial class MainViewModel : ObservableObject
         MeasurementHistoryViewModel historyVm,
         SettingsViewModel settingsVm,
         DepthAnythingSectionViewModel depthAnythingVm,
-        CollaborativeSectionViewModel collaborativeVm)
+        CollaborativeSectionViewModel collaborativeVm,
+        MeasurementLogViewModel measurementLogVm)
     {
+        MeasurementLogVm = measurementLogVm;
         DepthAnythingVm = depthAnythingVm;
         CollaborativeVm = collaborativeVm;
         _cameraManager = cameraManager;
@@ -69,6 +72,7 @@ public sealed partial class MainViewModel : ObservableObject
             "Collaborative" => CollaborativeVm,
             "Viewer3D" => Viewer3DVm,
             "History" => HistoryVm,
+            "MeasurementLog" => MeasurementLogVm,
             "Settings" => SettingsVm,
             _ => CameraManagementVm
         };

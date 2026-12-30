@@ -960,6 +960,9 @@ public partial class App : Application
             new SqliteCalibrationRepository(sp.GetRequiredService<SqliteDatabase>()));
         services.AddSingleton<IActiveCalibrationService, ActiveCalibrationService>();
         services.AddSingleton<SavedCalibrationLoader>();
+        // Measurement log (RealSense / Depth Anything V3 / Combined, point clouds, ArUco calibration; Excel / CSV export).
+        services.AddSingleton<IMeasurementLogService, MeasurementLogService>();
+        services.AddSingleton<MeasurementLogViewModel>();
 
         services.AddSingleton<CameraManagementViewModel>();
         services.AddSingleton<LiveVisionViewModel>();
@@ -985,7 +988,8 @@ public partial class App : Application
             sp.GetRequiredService<IMeasurementRegionService>(),
             sp.GetRequiredService<IBackgroundService>(),
             sp.GetRequiredService<BackgroundSubtractionViewModel>(),
-            sp.GetRequiredService<SavedCalibrationLoader>()));
+            sp.GetRequiredService<SavedCalibrationLoader>(),
+            sp.GetRequiredService<IMeasurementLogService>()));
         // Depth Anything V3 (DA3) sections (section 2: DA V3 only, section 3: DA V3 + RealSense), both with image subtraction.
         services.AddSingleton(_ => new DepthAnythingMeasurementService(settingsService.Current.DepthAnythingModelPath));
         services.AddSingleton(sp => new DepthAnythingSectionViewModel(
@@ -997,7 +1001,8 @@ public partial class App : Application
             page => sp.GetRequiredService<MainViewModel>().Navigate(page),
             sp.GetRequiredService<IMeasurementRegionService>(),
             sp.GetRequiredService<IBackgroundService>(),
-            sp.GetRequiredService<BackgroundSubtractionViewModel>()));
+            sp.GetRequiredService<BackgroundSubtractionViewModel>(),
+            sp.GetRequiredService<IMeasurementLogService>()));
         services.AddSingleton(sp => new CollaborativeSectionViewModel(
             sp.GetRequiredService<ICameraManager>(),
             sp.GetRequiredService<IActiveCalibrationService>(),
@@ -1007,7 +1012,8 @@ public partial class App : Application
             page => sp.GetRequiredService<MainViewModel>().Navigate(page),
             sp.GetRequiredService<IMeasurementRegionService>(),
             sp.GetRequiredService<IBackgroundService>(),
-            sp.GetRequiredService<BackgroundSubtractionViewModel>()));
+            sp.GetRequiredService<BackgroundSubtractionViewModel>(),
+            sp.GetRequiredService<IMeasurementLogService>()));
         services.AddSingleton(sp => new MeasurementHistoryViewModel(
             sp.GetRequiredService<IMeasurementRepository>(),
             sp.GetRequiredService<ICalibrationRepository>(),
@@ -1025,7 +1031,8 @@ public partial class App : Application
             sp.GetRequiredService<MeasurementHistoryViewModel>(),
             sp.GetRequiredService<SettingsViewModel>(),
             sp.GetRequiredService<DepthAnythingSectionViewModel>(),
-            sp.GetRequiredService<CollaborativeSectionViewModel>()));
+            sp.GetRequiredService<CollaborativeSectionViewModel>(),
+            sp.GetRequiredService<MeasurementLogViewModel>()));
 
         services.AddSingleton<MainWindow>();
     }

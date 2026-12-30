@@ -13,6 +13,7 @@ using DimensioningStudio.Core.Measurement;
 using DimensioningStudio.Measurement;
 using DimensioningStudio.Measurement.DepthAnything;
 using DimensioningStudio.Measurement.DualCamera;
+using DimensioningStudio.Measurement.Logging;
 using DimensioningStudio.Vision.Aruco;
 
 namespace DimensioningStudio.App.ViewModels;
@@ -30,15 +31,15 @@ public sealed record AnchorOption(DepthAnchorMode Mode, string Label)
 public sealed class DepthAnythingSectionViewModel(
     ICameraManager cameras, IActiveCalibrationService calibration, IActiveMeasurementService activeMeasurement,
     ISettingsService settings, DepthAnythingMeasurementService service, Action<string> navigate, IMeasurementRegionService? region = null,
-    IBackgroundService? backgroundService = null, BackgroundSubtractionViewModel? background = null)
-    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: false, region, backgroundService, background);
+    IBackgroundService? backgroundService = null, BackgroundSubtractionViewModel? background = null, IMeasurementLogService? measurementLog = null)
+    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: false, region, backgroundService, background, measurementLog);
 
 /// <summary>Section 3 — Depth Anything V3 + RealSense collaborative measurement.</summary>
 public sealed class CollaborativeSectionViewModel(
     ICameraManager cameras, IActiveCalibrationService calibration, IActiveMeasurementService activeMeasurement,
     ISettingsService settings, DepthAnythingMeasurementService service, Action<string> navigate, IMeasurementRegionService? region = null,
-    IBackgroundService? backgroundService = null, BackgroundSubtractionViewModel? background = null)
-    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: true, region, backgroundService, background);
+    IBackgroundService? backgroundService = null, BackgroundSubtractionViewModel? background = null, IMeasurementLogService? measurementLog = null)
+    : DepthAnythingSectionViewModelBase(cameras, calibration, activeMeasurement, settings, service, navigate, collaborative: true, region, backgroundService, background, measurementLog);
 
 public abstract partial class DepthAnythingSectionViewModelBase : ObservableObject, IPageLifecycle
 {
@@ -50,6 +51,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
     private readonly Action<string> _navigate;
     private readonly IMeasurementRegionService? _regionService;
     private readonly IBackgroundService? _backgroundService;
+    private readonly IMeasurementLogService? _log;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly LiveFrameGate _gateA = new(90), _gateB = new(90);
     private WriteableBitmap? _bmpA, _bmpB;
@@ -69,8 +71,10 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
         bool collaborative,
         IMeasurementRegionService? regionService = null,
         IBackgroundService? backgroundService = null,
-        BackgroundSubtractionViewModel? background = null)
+        BackgroundSubtractionViewModel? background = null,
+        IMeasurementLogService? measurementLog = null)
     {
+        _log = measurementLog;
         _regionService = regionService;
         _backgroundService = backgroundService;
         Background = background;
@@ -342,10 +346,19 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
             ? $"Running Depth Anything V3 on {captures.Count} camera(s), fusing it with RealSense per pixel, then measuring RealSense-only, Depth Anything V3-only and fused…"
             : $"Running Depth Anything V3 on {captures.Count} camera(s), scaling to metres and fusing the cameras…";
 
+        // Measurement log context: object type, mode, every camera's ArUco calibration, capture settings.
+        var logCtx = new MeasurementLogContext(
+            IsCollaborative ? "DA V3 + RealSense Fusion" : "Depth Anything V3", category, mode,
+            captures.Select(c => (c.SerialNumber, c.Label, (CalibrationProfile?)c.Calibration)).ToList(),
+            captures[0].Frames.Count, backgroundFor is not null, region,
+            DepthAnchorMode: IsCollaborative ? "RealSense depth (pixel fusion)" : SelectedAnchor.Label,
+            DepthAnythingModel: _service.ResolvedModelPath is { } mp ? System.IO.Path.GetFileName(mp) : null);
+
         if (IsCollaborative)
         {
             var o = await Task.Run(() => _service.MeasureCollaborative(captures, category, mode, settings, region, backgroundFor: backgroundFor));
             ShowCollaborative(o);
+            _log?.Log(() => MeasurementLogBuilder.FromCombined(logCtx, o));
         }
         else
         {
@@ -357,6 +370,7 @@ public abstract partial class DepthAnythingSectionViewModelBase : ObservableObje
                 return (da, rs);
             });
             ShowDepthAnything(o, reference);
+            _log?.Log(() => MeasurementLogBuilder.FromDepthAnything(logCtx, o, reference));
         }
     }
 

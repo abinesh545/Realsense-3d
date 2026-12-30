@@ -89,6 +89,15 @@ public sealed class AppSettings
     /// <summary>Image subtraction: ignore everything that is already visible in the captured empty scene.</summary>
     public bool BackgroundSubtraction { get; set; }
 
+    /// <summary>Measurement log: every measurement (RealSense, Depth Anything V3, Combined) is recorded automatically.</summary>
+    public bool MeasurementLogEnabled { get; set; } = true;
+
+    /// <summary>Measurement log: also store the object point cloud of every method (PLY, a few MB per measurement).</summary>
+    public bool MeasurementLogPointClouds { get; set; } = true;
+
+    /// <summary>Measurement log folder; empty = %LocalAppData%\DimensioningStudio\MeasurementLog.</summary>
+    public string MeasurementLogFolder { get; set; } = string.Empty;
+
     public StreamProfileConfig ToStreamProfileConfig() => new(
         ColorWidth: DefaultColorWidth,
         ColorHeight: DefaultColorHeight,

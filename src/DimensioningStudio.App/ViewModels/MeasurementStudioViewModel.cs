@@ -16,6 +16,7 @@ using DimensioningStudio.Core.Measurement;
 using DimensioningStudio.Core.Vision;
 using DimensioningStudio.Measurement;
 using DimensioningStudio.Measurement.DualCamera;
+using DimensioningStudio.Measurement.Logging;
 using Microsoft.Win32;
 
 namespace DimensioningStudio.App.ViewModels;
@@ -44,6 +45,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     private readonly CaptureMeasurementService _measurementService;
     private readonly Action<string> _navigate;
     private readonly SavedCalibrationLoader? _calibrationLoader;
+    private readonly IMeasurementLogService? _log;
 
     private readonly SemaphoreSlim _measureLock = new(1, 1);
     private readonly LiveFrameGate _liveGate = new(minIntervalMs: 66);
@@ -231,9 +233,11 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         IMeasurementRegionService? regionService = null,
         IBackgroundService? backgroundService = null,
         BackgroundSubtractionViewModel? background = null,
-        SavedCalibrationLoader? calibrationLoader = null)
+        SavedCalibrationLoader? calibrationLoader = null,
+        IMeasurementLogService? measurementLog = null)
     {
         _calibrationLoader = calibrationLoader;
+        _log = measurementLog;
         _backgroundService = backgroundService;
         Background = background;
         _regionService = regionService;
@@ -476,6 +480,13 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         ResultOverlayImage = ToBitmap(overlay);
         HasResultOverlay = true;
         ApplyResultToUi(outcome.Result);
+
+        // Measurement log: RealSense (dual-camera fused) result, object cloud and both cameras' ArUco calibration.
+        var logCtx = new MeasurementLogContext(
+            "Measurement Studio (dual camera)", category, mode,
+            captures.Select(c => (c.SerialNumber, c.Label, (CalibrationProfile?)c.Calibration)).ToList(),
+            captures[0].Frames.Count, backgroundFor is not null, region is { Enabled: true } ? region : null);
+        _log?.Log(() => MeasurementLogBuilder.FromRealSenseDual(logCtx, outcome));
 
         foreach (var d in drift)
         {
@@ -801,6 +812,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         var settings = _settingsService.Current;
         var fitMode = SelectedFitMode?.Mode ?? MeasurementFitMode.Auto;
         var lastFrame = frames[^1];
+        int capturedFrames = frames.Count;
 
         // 3D crop box (3D Viewer): with a world (ArUco) calibration, only what lies inside it is measured.
         var region = _regionService?.Region;
@@ -838,6 +850,14 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         ResultOverlayImage = ToBitmap(overlay);
         HasResultOverlay = true;
         ApplyResultToUi(result);
+
+        // Measurement log: single-camera RealSense result; the cloud is the camera's points inside the measured box.
+        var logCtx = new MeasurementLogContext(
+            "Measurement Studio (single camera)", category, mode,
+            [(lastFrame.SerialNumber, _settingsService.Current.CameraLabelOf(lastFrame.SerialNumber), calibration)],
+            capturedFrames, background is not null, useRegion ? region : null, FitMode: fitMode.ToString());
+        var camToFloor = FloorCalibrator.ArrayToMatrix(calibration.CameraToFloorTransform4x4);
+        _log?.Log(() => MeasurementLogBuilder.FromRealSenseSingle(logCtx, result, lastFrame, camToFloor));
         if (backgroundNote is not null)
             QualityWarnings.Insert(0, backgroundNote);
         if (regionNote is not null)

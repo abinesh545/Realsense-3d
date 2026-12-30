@@ -217,4 +217,27 @@ public class ColorImageSubtractionTests
         var depthOnly = BackgroundSubtractor.Match(model, da, W, H);
         Assert.Contains(Enumerable.Range(0, W * H), i => Cable(i % W, i / W) && !depthOnly.Mask[i]);
     }
+
+    [Fact]
+    public void Small_colour_only_changes_are_removed_but_a_large_object_without_depth_is_kept()
+    {
+        var model = EmptyScene();
+        // Now: a 6×6 shadow on the cable (colour changed, no depth anywhere) and a big black bag (20×20) that
+        // RealSense cannot see at all — both judged by colour only.
+        bool Shadow(int x, int y) => x is >= 5 and < 11 && y is >= 5 and < 11;
+        bool BlackBag(int x, int y) => x is >= 40 and < 60 && y is >= 30 and < 50;
+        var now = Frame((x, y) => Cable(x, y) || BlackBag(x, y) ? 0 : 1000,
+                        (x, y) => Shadow(x, y) ? ((byte)90, (byte)90, (byte)95) : BlackBag(x, y) ? ((byte)5, (byte)5, (byte)5) : SceneColor(x, y));
+        var rs = new float[W * H];
+        var da = new float[W * H];
+        for (int i = 0; i < rs.Length; i++)
+        {
+            int x = i % W, y = i / W;
+            rs[i] = now.DepthData[i] * 0.001f;
+            da[i] = BlackBag(x, y) ? 0.75f : 1.0f;
+        }
+        var match = BackgroundSubtractor.MatchWithColor(model, rs, da, now, W, H);
+        Assert.All(Enumerable.Range(0, W * H).Where(i => Shadow(i % W, i / W)), i => Assert.True(match.Mask[i]));
+        Assert.All(Enumerable.Range(0, W * H).Where(i => BlackBag(i % W, i / W)), i => Assert.False(match.Mask[i]));
+    }
 }

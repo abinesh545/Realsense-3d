@@ -315,6 +315,7 @@ public static class BackgroundSubtractor
 
         var mask = new bool[n];
         var decision = new float[n];
+        var depthConfirmed = new bool[n]; // foreground by the exact RealSense depth test
         int comparable = 0, farther = 0;
         int tol = BackgroundModel.ColorToleranceRgb;
         for (int i = 0; i < n; i++)
@@ -326,6 +327,7 @@ public static class BackgroundSubtractor
             if (rs > 0 && bgDepth)
             {
                 mask[i] = model.IsBackground(i, rs);
+                depthConfirmed[i] = !mask[i];
                 float med = model.MedianDepth[i];
                 if (med > 0)
                 {
@@ -347,6 +349,7 @@ public static class BackgroundSubtractor
         }
 
         if (removeSpecks) RemoveSpecks(mask, decision, width, height);
+        if (now is not null) RemoveColorOnlyBlobs(mask, decision, depthConfirmed, width, height);
 
         int back = 0, front = 0;
         for (int i = 0; i < n; i++)
@@ -359,6 +362,48 @@ public static class BackgroundSubtractor
             ? $"{fartherPct:F0}% of the view lies behind the saved empty scene, so the camera or the scene has moved. Capture the empty scene again"
             : null;
         return new BackgroundMatch(mask, back, front, fartherPct, problem);
+    }
+
+    /// <summary>A colour-only foreground region smaller than this share of the image is noise unless depth confirms it.</summary>
+    public const double ColorOnlyBlobMaxFraction = 0.02;
+
+    /// <summary>
+    /// Foreground regions (8-connected) that only the colour test calls new — no pixel of them is confirmed by the
+    /// RealSense depth test — and that are smaller than <see cref="ColorOnlyBlobMaxFraction"/> of the image are shadows,
+    /// reflections or lighting changes on the static scene: they become background. A real object almost always has
+    /// RealSense depth somewhere; a large dark object without any is kept.
+    /// </summary>
+    private static void RemoveColorOnlyBlobs(bool[] mask, float[] depth, bool[] depthConfirmed, int w, int h)
+    {
+        int maxSize = (int)(w * (double)h * ColorOnlyBlobMaxFraction);
+        var visited = new bool[mask.Length];
+        var stack = new Stack<int>();
+        var island = new List<int>();
+        for (int s = 0; s < mask.Length; s++)
+        {
+            if (visited[s] || mask[s] || depth[s] <= 0) continue;
+            island.Clear();
+            bool confirmed = false;
+            visited[s] = true;
+            stack.Push(s);
+            while (stack.Count > 0)
+            {
+                int i = stack.Pop();
+                island.Add(i);
+                confirmed |= depthConfirmed[i];
+                int x = i % w, y = i / w;
+                for (int yy = Math.Max(0, y - 1); yy <= Math.Min(h - 1, y + 1); yy++)
+                    for (int xx = Math.Max(0, x - 1); xx <= Math.Min(w - 1, x + 1); xx++)
+                    {
+                        int j = (yy * w) + xx;
+                        if (visited[j] || mask[j] || depth[j] <= 0) continue;
+                        visited[j] = true;
+                        stack.Push(j);
+                    }
+            }
+            if (!confirmed && island.Count < maxSize)
+                foreach (int i in island) mask[i] = true;
+        }
     }
 
     /// <summary>

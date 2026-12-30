@@ -15,8 +15,12 @@ public sealed class SavedCalibrationLoader(
     ICalibrationRepository repository,
     IActiveCalibrationService activeCalibration)
 {
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
     public async Task LoadMissingAsync()
     {
+        // Runs on camera connect and before every measurement: one at a time, so a camera is never loaded twice.
+        await _gate.WaitAsync();
         try
         {
             string? primary = cameraManager.ActiveCameraSerialNumber;
@@ -36,6 +40,10 @@ public sealed class SavedCalibrationLoader(
         catch (Exception ex)
         {
             Log.Warning(ex, "Could not load the saved calibration; load it in Master Calibration.");
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 }

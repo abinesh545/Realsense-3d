@@ -326,8 +326,14 @@ public static class MeasurementLogBuilder
         return log;
     }
 
-    /// <summary>Depth pixels of a frame that fall inside the measured box (floor frame, 5 mm margin), in mm, coloured.</summary>
-    public static LoggedPointCloud PointsInsideBox(CapturedFrameSet f, Matrix4x4 cameraToFloor, OrientedBoundingBox3D box, float marginMeters = 0.005f)
+    /// <summary>Object height above the floor below which a point is floor, as in the measurement engine (12 mm).</summary>
+    public const float MinObjectHeightMeters = 0.012f;
+
+    /// <summary>
+    /// The single-camera object cloud: depth pixels inside the measured footprint and at least
+    /// <see cref="MinObjectHeightMeters"/> above the floor (the floor under the object is not part of it), in mm, coloured.
+    /// </summary>
+    public static LoggedPointCloud PointsInsideBox(CapturedFrameSet f, Matrix4x4 cameraToFloor, OrientedBoundingBox3D box, float marginMeters = 0.003f)
     {
         var intr = f.DepthIntrinsics;
         int w = f.DepthWidth, h = f.DepthHeight;
@@ -349,7 +355,7 @@ public static class MeasurementLogBuilder
                 float z = raw * f.DepthScaleMeters;
                 var pc = new Vector3(((x * sx) - intr.Ppx) / intr.Fx * z, ((y * sy) - intr.Ppy) / intr.Fy * z, z);
                 var pf = Vector3.Transform(pc, cameraToFloor);
-                if (pf.Z < 0.002f || pf.Z > top) continue;
+                if (pf.Z < MinObjectHeightMeters || pf.Z > top) continue;
                 var rel = new Vector3(pf.X - box.CenterFloorMeters.X, pf.Y - box.CenterFloorMeters.Y, 0);
                 if (MathF.Abs(Vector3.Dot(rel, ax)) > hl || MathF.Abs(Vector3.Dot(rel, ay)) > hw) continue;
                 pts.Add(pf * 1000f);

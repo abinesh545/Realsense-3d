@@ -27,7 +27,6 @@ public partial class App : Application
 {
     private ServiceProvider? _serviceProvider;
     private bool _smokeTest;
-    private SavedCalibrationAutoLoader? _calibrationAutoLoader;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -98,9 +97,11 @@ public partial class App : Application
         // Measurement follows the primary camera: its world calibration becomes the active profile.
         var activeCalibration = _serviceProvider.GetRequiredService<IActiveCalibrationService>();
         cameraManager.ActiveCameraChanged += (_, cam) => activeCalibration.SelectCamera(cam?.Info.SerialNumber);
-        // Fixed rig: connected cameras get their latest saved ArUco calibration unless one is loaded this session.
-        _calibrationAutoLoader = new SavedCalibrationAutoLoader(
-            cameraManager, _serviceProvider.GetRequiredService<ICalibrationRepository>(), activeCalibration);
+        // Fixed rig: when cameras connect, cameras without a calibration in this session get their saved ArUco
+        // calibrations back — only profiles from the SAME calibration run (SavedCalibrationSelector), because two
+        // cameras share a world frame only when they were calibrated together. Never mixes runs per camera.
+        var calibrationLoader = _serviceProvider.GetRequiredService<SavedCalibrationLoader>();
+        cameraManager.DevicesChanged += (_, _) => Current?.Dispatcher.BeginInvoke(async () => await calibrationLoader.LoadMissingAsync());
         cameraManager.RefreshDevices();
 
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();

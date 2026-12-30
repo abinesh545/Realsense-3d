@@ -69,6 +69,8 @@ public sealed partial class MethodResultCard : ObservableObject
     [ObservableProperty] private string _camerasText = string.Empty;
     [ObservableProperty] private WriteableBitmap? _depthImage;
     [ObservableProperty] private bool _hasDepthImage;
+    [ObservableProperty] private string _correctionText = string.Empty;
+    [ObservableProperty] private bool _isCorrected;
 
     public string EmptyText => $"Not measured yet. Choose \"{Title}\" in Measurement Method and click MEASURE.";
 
@@ -78,6 +80,9 @@ public sealed partial class MethodResultCard : ObservableObject
     // ------------------------------------------------------------------ stored result
 
     internal MeasurementResult? Result { get; private set; }
+
+    /// <summary>The method's own result before any reference-box correction (what a new reference is learnt from).</summary>
+    internal MeasurementResult? RawResult { get; private set; }
     internal LabeledPointCloud? Display { get; private set; }
     internal FusedMeasurementOutcome? Outcome { get; private set; }
     internal WriteableBitmap? Overlay { get; private set; }
@@ -87,15 +92,18 @@ public sealed partial class MethodResultCard : ObservableObject
 
     internal void Set(MeasurementResult result, LabeledPointCloud? display, FusedMeasurementOutcome? outcome, WriteableBitmap? overlay,
         IReadOnlyList<CapturedFrameSet> frames, IReadOnlyList<string> notes, IEnumerable<string> details, WriteableBitmap? depthImage,
-        string cameras, string summary, DimensionUnit unit)
+        string cameras, string summary, DimensionUnit unit, ReferenceCorrection? correction = null)
     {
-        Result = result;
+        RawResult = result;
+        Result = correction is null ? result : ReferenceCorrector.Apply(result, correction);
+        SetCorrectionText(correction);
         Display = display;
         Outcome = outcome;
         Overlay = overlay;
         Frames = frames;
         Notes = notes;
-        Summary = summary;
+        Summary = correction is null ? summary
+            : $"{summary} Reference-box corrected: {Result.LengthMm:F0} × {Result.WidthMm:F0} × {Result.HeightMm:F0} mm.";
         Details.Clear();
         foreach (var d in details) Details.Add(d);
         DepthImage = depthImage;
@@ -108,9 +116,29 @@ public sealed partial class MethodResultCard : ObservableObject
         Refresh(unit);
     }
 
+    /// <summary>Re-applies (or removes, with null) the reference-box correction to the stored result.</summary>
+    internal void Recorrect(ReferenceCorrection? correction, DimensionUnit unit)
+    {
+        if (RawResult is not { } raw) return;
+        Result = correction is null ? raw : ReferenceCorrector.Apply(raw, correction);
+        SetCorrectionText(correction);
+        Refresh(unit);
+    }
+
+    private void SetCorrectionText(ReferenceCorrection? c)
+    {
+        IsCorrected = c is not null;
+        CorrectionText = c is null ? string.Empty
+            : $"Reference-box corrected (L ×{c.ScaleLength:F3}, W ×{c.ScaleWidth:F3}, H ×{c.ScaleHeight:F3})" +
+              (RawResult is { } raw ? $" — raw {raw.LengthMm:F0} × {raw.WidthMm:F0} × {raw.HeightMm:F0} mm" : string.Empty);
+    }
+
     internal void Clear()
     {
         Result = null;
+        RawResult = null;
+        IsCorrected = false;
+        CorrectionText = string.Empty;
         Display = null;
         Outcome = null;
         Overlay = null;

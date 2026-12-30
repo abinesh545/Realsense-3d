@@ -22,12 +22,12 @@ public sealed class SilhouetteMeasurementTests
     private readonly ITestOutputHelper _out;
     public SilhouetteMeasurementTests(ITestOutputHelper output) => _out = output;
 
-    private static readonly Vector3 Cam1 = new(-0.275f, -0.018f, 0.685f);
-    private static readonly Vector3 Cam2 = new(0.689f, 0.061f, 0.746f);
-    private static readonly Vector3 Target = new(0.21f, -0.10f, 0f);
-    private const int W = 424, H = 240;
+    internal static readonly Vector3 Cam1 = new(-0.275f, -0.018f, 0.685f);
+    internal static readonly Vector3 Cam2 = new(0.689f, 0.061f, 0.746f);
+    internal static readonly Vector3 Target = new(0.21f, -0.10f, 0f);
+    internal const int W = 424, H = 240;
 
-    private static Matrix4x4 LookAt(Vector3 eye, Vector3 target)
+    internal static Matrix4x4 LookAt(Vector3 eye, Vector3 target)
     {
         var z = Vector3.Normalize(target - eye);
         var x = Vector3.Normalize(Vector3.Cross(z, Vector3.UnitZ));
@@ -39,10 +39,10 @@ public sealed class SilhouetteMeasurementTests
 
     /// <summary>Axis-aligned box on the floor, centred on the target.</summary>
     /// <param name="DepthFraction">Share of the box's pixels where RealSense gets depth (1 = all, 0 = none: black / shiny).</param>
-    private sealed record SceneBox(float L, float Wd, float Ht, (byte R, byte G, byte B) Color, float DepthFraction);
+    internal sealed record SceneBox(float L, float Wd, float Ht, (byte R, byte G, byte B) Color, float DepthFraction);
 
     /// <summary>Ray-traces one camera: depth (mm) + BGR colour aligned to depth. Floor: grey 5 cm checker.</summary>
-    private static CapturedFrameSet Render(string serial, Vector3 eye, SceneBox? box)
+    internal static CapturedFrameSet Render(string serial, Vector3 eye, SceneBox? box)
     {
         var intr = Intr();
         var m = LookAt(eye, Target);
@@ -111,7 +111,7 @@ public sealed class SilhouetteMeasurementTests
         return t0 > 0;
     }
 
-    private static List<CapturedFrameSet> Burst(string serial, Vector3 eye, SceneBox? box) =>
+    internal static List<CapturedFrameSet> Burst(string serial, Vector3 eye, SceneBox? box) =>
         Enumerable.Range(0, 5).Select(_ => Render(serial, eye, box)).ToList();
 
     private static (SilhouetteMeasurementOutcome Sil, FusedMeasurementOutcome RealSense) Run(SceneBox box, string category = "Box / Package")

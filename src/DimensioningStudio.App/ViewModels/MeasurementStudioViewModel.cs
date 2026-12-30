@@ -12,6 +12,7 @@ using DimensioningStudio.Core.Calibration;
 using DimensioningStudio.Core.Camera;
 using DimensioningStudio.Core.Configuration;
 using DimensioningStudio.Core.Data;
+using DimensioningStudio.Core.Logging;
 using DimensioningStudio.Core.Measurement;
 using DimensioningStudio.Core.Vision;
 using DimensioningStudio.Measurement;
@@ -392,6 +393,9 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             RegionText = _regionService.Region.Describe();
             _regionService.RegionChanged += (_, r) => RunOnUi(() => RegionText = r.Describe());
         }
+        ReapplyCorrections();
+        if (_backgroundService is not null)
+            _backgroundService.Changed += (_, _) => { _placement.Clear(); RunOnUi(RefreshPlacementText); };
     }
 
     // ------------------------------------------------------------------ dual-camera method
@@ -480,7 +484,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             return;
         if (!_secondaryGate.TryEnter())
             return;
-        var shown = BackgroundPreview.Subtract(_backgroundService, frame, dimColor: true);
+        var shown = WithPlacementGuide(frame, BackgroundPreview.Subtract(_backgroundService, frame, dimColor: true));
 
         Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
@@ -566,7 +570,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             "Measurement Studio (dual camera)", category, mode,
             captures.Select(c => (c.SerialNumber, c.Label, (CalibrationProfile?)c.Calibration)).ToList(),
             captures[0].Frames.Count, backgroundFor is not null, region is { Enabled: true } ? region : null);
-        _log?.Log(() => MeasurementLogBuilder.FromRealSenseDual(logCtx, outcome));
+        var rsCorrection = CorrectionFor(StudioMethod.RealSense);
+        _log?.Log(() => MeasurementLogCorrection.Apply(MeasurementLogBuilder.FromRealSenseDual(logCtx, outcome), LoggedMethod.RealSense, rsCorrection));
 
         foreach (var d in drift)
         {
@@ -972,7 +977,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             [(lastFrame.SerialNumber, _settingsService.Current.CameraLabelOf(lastFrame.SerialNumber), calibration)],
             capturedFrames, background is not null, useRegion ? region : null, FitMode: fitMode.ToString());
         var camToFloor = FloorCalibrator.ArrayToMatrix(calibration.CameraToFloorTransform4x4);
-        _log?.Log(() => MeasurementLogBuilder.FromRealSenseSingle(logCtx, result, lastFrame, camToFloor));
+        var rsCorrection = CorrectionFor(StudioMethod.RealSense);
+        _log?.Log(() => MeasurementLogCorrection.Apply(MeasurementLogBuilder.FromRealSenseSingle(logCtx, result, lastFrame, camToFloor), LoggedMethod.RealSense, rsCorrection));
         if (backgroundNote is not null)
             QualityWarnings.Insert(0, backgroundNote);
         if (regionNote is not null)
@@ -995,8 +1001,10 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     private void StoreRealSense(MeasurementResult result, LabeledPointCloud? display, FusedMeasurementOutcome? outcome,
         IReadOnlyList<CapturedFrameSet> frames, string cameras, IEnumerable<string> details)
     {
-        RealSenseCard.Set(result, display, outcome, ResultOverlayImage, frames, QualityWarnings.ToList(), details, null, cameras, StatusMessage, SelectedUnit);
-        MarkFocused(RealSenseCard);
+        var correction = CorrectionFor(StudioMethod.RealSense);
+        RealSenseCard.Set(result, display, outcome, ResultOverlayImage, frames, QualityWarnings.ToList(), details, null, cameras, StatusMessage, SelectedUnit, correction);
+        if (correction is not null) Focus(RealSenseCard); // show the corrected numbers in the main panels too
+        else MarkFocused(RealSenseCard);
     }
 
     /// <summary>Shows a method's stored result in the main panels, the overlay and the 3D viewer.</summary>
@@ -1055,7 +1063,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     }
 
     /// <summary>Silhouette: capture every world-calibrated camera, cut the object out against the empty scene, carve the hull, measure.</summary>
-    private async Task MeasureWithSilhouetteAsync()
+    private async Task MeasureWithSilhouetteAsync(List<DualCameraCapture>? captured = null)
     {
         const string name = "Silhouette";
         var models = _backgroundService?.Models ?? new Dictionary<string, BackgroundModel>();
@@ -1064,7 +1072,12 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             Fail("Silhouette needs the empty scene: remove the bag, click Capture Empty Scene (Image Subtraction card), put the bag back and measure again.");
             return;
         }
-        var captures = await CaptureWorldCamerasAsync(name, SilhouetteMeasurementService.MinCameras);
+        if (captured is not null && captured.Count < SilhouetteMeasurementService.MinCameras)
+        {
+            Fail($"Silhouette needs {SilhouetteMeasurementService.MinCameras} world-calibrated cameras; {captured.Count} captured.");
+            return;
+        }
+        var captures = captured ?? await CaptureWorldCamerasAsync(name, SilhouetteMeasurementService.MinCameras);
         if (captures is null) return;
         var missing = captures.Where(c => !models.Keys.Any(k => string.Equals(k, c.SerialNumber, StringComparison.OrdinalIgnoreCase))).Select(c => c.Label).ToList();
         if (missing.Count > 0)
@@ -1097,18 +1110,19 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
                          " The other methods' results are unchanged.";
         var card = SilhouetteCard;
         card.Set(r, o.Measurement.Display, o.Measurement, ToBitmap(o.Overlay), captures[0].Frames, [.. o.Warnings], details,
-            ToBitmap(o.SilhouetteImage), string.Join(" + ", captures.Select(c => c.Label)), summary, SelectedUnit);
+            ToBitmap(o.SilhouetteImage), string.Join(" + ", captures.Select(c => c.Label)), summary, SelectedUnit, CorrectionFor(StudioMethod.Silhouette));
         Focus(card);
 
         var logCtx = new MeasurementLogContext(
             "Measurement Studio — Silhouette", category, mode,
             captures.Select(c => (c.SerialNumber, c.Label, (CalibrationProfile?)c.Calibration)).ToList(),
             captures[0].Frames.Count, ImageSubtractionEnabled: true, region);
-        _log?.Log(() => MeasurementLogBuilder.FromSilhouette(logCtx, o));
+        var silCorrection = CorrectionFor(StudioMethod.Silhouette);
+        _log?.Log(() => MeasurementLogCorrection.Apply(MeasurementLogBuilder.FromSilhouette(logCtx, o), LoggedMethod.Silhouette, silCorrection));
     }
 
     /// <summary>Depth Anything V3 or Fusion: capture every world-calibrated camera, measure, keep the result in its card.</summary>
-    private async Task MeasureWithDepthAnythingAsync(bool fusion)
+    private async Task MeasureWithDepthAnythingAsync(bool fusion, List<DualCameraCapture>? captured = null)
     {
         var card = fusion ? FusionCard : DepthAnythingCard;
         string name = fusion ? "Fusion" : "Depth Anything V3";
@@ -1125,7 +1139,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             return;
         }
 
-        var captures = await CaptureWorldCamerasAsync(name, minCameras: 1);
+        var captures = captured ?? await CaptureWorldCamerasAsync(name, minCameras: 1);
         if (captures is null) return;
         int n = captures[0].Frames.Count;
 
@@ -1171,9 +1185,10 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             string summary = $"Fusion result: {r.LengthMm:F0} × {r.WidthMm:F0} × {r.HeightMm:F0} mm, box {o.FinalBoxVolumeLitres:F1} L" +
                              (o.Fused.Summary is { } f ? $", occupied {f.OccupiedVolumeLitres:F1} L." : ".") +
                              " The RealSense and Depth Anything V3 results are unchanged.";
-            card.Set(r, o.Fused.Display, o.Fused, ToBitmap(o.Overlay), captures[0].Frames, [], details, ToBitmap(o.SourceMap), cameras, summary, SelectedUnit);
+            card.Set(r, o.Fused.Display, o.Fused, ToBitmap(o.Overlay), captures[0].Frames, [], details, ToBitmap(o.SourceMap), cameras, summary, SelectedUnit, CorrectionFor(StudioMethod.Fusion));
             Focus(card);
-            _log?.Log(() => MeasurementLogBuilder.FromCombined(logCtx, o));
+            var fuCorrection = CorrectionFor(StudioMethod.Fusion);
+            _log?.Log(() => MeasurementLogCorrection.Apply(MeasurementLogBuilder.FromCombined(logCtx, o), LoggedMethod.CombinedFinal, fuCorrection));
         }
         else
         {
@@ -1191,9 +1206,10 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
             string summary = $"Depth Anything V3 result: {r.LengthMm:F0} × {r.WidthMm:F0} × {r.HeightMm:F0} mm" +
                              (o.Measurement.Summary is { } f ? $", box {f.BoxVolumeLitres:F1} L, occupied {f.OccupiedVolumeLitres:F1} L." : ".") +
                              " The RealSense and Fusion results are unchanged.";
-            card.Set(r, o.Measurement.Display, o.Measurement, ToBitmap(o.Overlay), captures[0].Frames, [], details, ToBitmap(o.DepthImage), cameras, summary, SelectedUnit);
+            card.Set(r, o.Measurement.Display, o.Measurement, ToBitmap(o.Overlay), captures[0].Frames, [], details, ToBitmap(o.DepthImage), cameras, summary, SelectedUnit, CorrectionFor(StudioMethod.DepthAnythingV3));
             Focus(card);
-            _log?.Log(() => MeasurementLogBuilder.FromDepthAnything(logCtx, o, realSense: null));
+            var daCorrection = CorrectionFor(StudioMethod.DepthAnythingV3);
+            _log?.Log(() => MeasurementLogCorrection.Apply(MeasurementLogBuilder.FromDepthAnything(logCtx, o, realSense: null), LoggedMethod.DepthAnythingV3, daCorrection));
         }
     }
 
@@ -1526,7 +1542,7 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
     {
         if (!_liveGate.TryEnter())
             return;
-        var shown = BackgroundPreview.Subtract(_backgroundService, frame, dimColor: true);
+        var shown = WithPlacementGuide(frame, BackgroundPreview.Subtract(_backgroundService, frame, dimColor: true));
 
         double minM = _settingsService.Current.IdealMinRangeMeters;
         double maxM = _settingsService.Current.ExtendedMaxRangeMeters;
@@ -1679,6 +1695,8 @@ public sealed partial class MeasurementStudioViewModel : ObservableObject, IPage
         SaveMeasurementCommand.NotifyCanExecuteChanged();
         ClearMeasurementCommand.NotifyCanExecuteChanged();
         ExportResultCommand.NotifyCanExecuteChanged();
+        MeasureAllCommand.NotifyCanExecuteChanged();
+        CheckCalibrationCommand.NotifyCanExecuteChanged();
     }
 
     private static void RunOnUi(Action action)

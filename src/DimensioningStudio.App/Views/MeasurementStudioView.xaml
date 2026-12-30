@@ -51,6 +51,9 @@
                     <TextBlock Text="{Binding State}" FontSize="11" FontWeight="Bold"
                                Foreground="{StaticResource AccentCyanBrush}" />
                 </Border>
+                <Button Style="{StaticResource SecondaryButton}" Content="MEASURE ALL METHODS" FontSize="12" Padding="14,9" Margin="0,0,8,0"
+                        Command="{Binding MeasureAllCommand}"
+                        ToolTip="One capture, measured by RealSense, Silhouette, Depth Anything V3 and Fusion — compare them side by side in Results by Method." />
                 <Button Style="{StaticResource PrimaryButton}" Content="{Binding MeasureButtonText}" FontSize="13.5" Padding="20,9"
                         Command="{Binding MeasureCommand}" />
             </StackPanel>
@@ -131,6 +134,22 @@
                                 <TextBlock DockPanel.Dock="Right" FontSize="10.5" Foreground="{StaticResource AccentCyanBrush}"
                                            Text="Drag to draw ROI · right-click to cancel" />
                                 <TextBlock Style="{StaticResource CardTitle}" Text="LIVE RGB VIEW" Margin="0" />
+                            </DockPanel>
+                            <DockPanel DockPanel.Dock="Bottom" Margin="2,6,0,0">
+                                <CheckBox DockPanel.Dock="Right" Content="Placement guide" IsChecked="{Binding ShowPlacementGuide}" FontSize="10.5" Margin="8,0,0,0"
+                                          ToolTip="Outline of the bag against the empty scene: green = fully visible, red = cut off by the image edge." />
+                                <TextBlock Text="{Binding PlacementText}" FontSize="10.5" TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource StatusWarnBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPlacementGood}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource StatusGoodBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </DockPanel>
                             <Border Background="#0A0D12" CornerRadius="4" ClipToBounds="True">
                                 <Grid x:Name="RoiHost" Background="Transparent" Cursor="Cross"
@@ -298,7 +317,7 @@
                                               IsEnabled="{Binding HasBackground}" AutomationProperties.Name="Image subtraction" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Style="{StaticResource CardTitle}" Text="IMAGE SUBTRACTION" Margin="0" />
-                                    <TextBlock Text="One empty scene for RealSense, Depth Anything V3 and Fusion" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock Text="One empty scene for every method; it also fixes the camera exposure" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
                                 </StackPanel>
                             </DockPanel>
                             <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -360,6 +379,8 @@
                                                 <StackPanel Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}" Margin="0,6,0,0">
                                                     <TextBlock Text="{Binding DimensionsText}" FontFamily="{StaticResource MonoFontFamily}" FontSize="19" FontWeight="Bold"
                                                                Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding CorrectionText}" FontSize="10.5" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap"
+                                                               Visibility="{Binding IsCorrected, Converter={StaticResource BoolToVis}}" />
                                                     <TextBlock Text="{Binding VolumeText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding MainBodyText}" FontSize="11" Foreground="{StaticResource StatusGoodBrush}" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding CamerasText}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
@@ -596,6 +617,96 @@
                                                 BorderThickness="1" CornerRadius="3" Padding="8,5" Margin="0,0,0,4">
                                             <TextBlock Text="{Binding}" FontSize="11" Foreground="#FCD34D" TextWrapping="Wrap" />
                                         </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <!-- Accuracy checks: calibration health and reference box -->
+                    <Border Style="{StaticResource CardBorder}" Margin="0,12,0,12">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="ACCURACY CHECKS" />
+
+                            <TextBlock Text="CALIBRATION HEALTH" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,4" />
+                            <TextBlock Text="Checks that the cameras still see the ArUco floor where the calibration says and agree with each other. Run it at the start of a shift, with the area empty."
+                                       FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <DockPanel Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="Check Calibration" Command="{Binding CheckCalibrationCommand}"
+                                        Padding="10,5" FontSize="11.5" Margin="8,0,0,0" VerticalAlignment="Top" />
+                                <TextBlock Text="{Binding CalibrationHealthText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CalibrationHealthLevel}" Value="Good">
+                                                    <Setter Property="Foreground" Value="{StaticResource StatusGoodBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding CalibrationHealthLevel}" Value="Warning">
+                                                    <Setter Property="Foreground" Value="{StaticResource StatusWarnBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding CalibrationHealthLevel}" Value="Bad">
+                                                    <Setter Property="Foreground" Value="{StaticResource StatusErrorBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding CalibrationHealthItems}" Margin="0,0,0,10">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,1" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="REFERENCE BOX" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                            <TextBlock Text="Measure a rigid box of known size (tape-measured, mm). Compare shows every method's error; Learn stores a small per-axis correction (at most ±10%) for the method shown in the main panels."
+                                       FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <UniformGrid Columns="3" Margin="0,0,0,6">
+                                <StackPanel Margin="0,0,4,0">
+                                    <TextBlock Text="Length (mm)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBox Text="{Binding ReferenceLengthText, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Margin="2,0,2,0">
+                                    <TextBlock Text="Width (mm)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBox Text="{Binding ReferenceWidthText, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Margin="4,0,0,0">
+                                    <TextBlock Text="Height (mm)" FontSize="10" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBox Text="{Binding ReferenceHeightText, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <UniformGrid Columns="3" Margin="0,0,0,6">
+                                <Button Style="{StaticResource SecondaryButton}" Content="Compare" Command="{Binding CompareReferenceCommand}" Margin="0,0,4,0" Padding="4,5" FontSize="11.5" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Learn" Command="{Binding LearnReferenceCommand}" Margin="2,0,2,0" Padding="4,5" FontSize="11.5"
+                                        ToolTip="Learn the correction of the method shown in the main panels from its own (uncorrected) result." />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Reset all" Command="{Binding ResetReferenceCommand}" Margin="4,0,0,0" Padding="4,5" FontSize="11.5" />
+                            </UniformGrid>
+                            <CheckBox Content="Apply corrections to new results" IsChecked="{Binding ApplyReferenceCorrections}" FontSize="11" Margin="0,0,0,6" />
+                            <TextBlock Text="{Binding ReferenceStatusText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsReferenceStatusError}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource StatusWarnBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding ReferenceComparisonLines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFontFamily}" FontSize="10.5" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,1" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding ReferenceCorrectionLines}" Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="10.5" Foreground="{StaticResource AccentCyanBrush}" TextWrapping="Wrap" Margin="0,1" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

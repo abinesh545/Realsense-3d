@@ -548,6 +548,7 @@ public sealed class RealSenseCameraDevice : ICameraDevice
                 }
 
                 long frameNumber = Interlocked.Increment(ref _frameCounter);
+                var (exposureUs, gainLevel) = ReadExposureMetadata(rawDepthFrame);
 
                 return new CapturedFrameSet
                 {
@@ -570,7 +571,9 @@ public sealed class RealSenseCameraDevice : ICameraDevice
                         ? (ColorIntrinsics ?? CreateFallbackIntrinsics(dWidth, dHeight))
                         : (DepthIntrinsics ?? CreateFallbackIntrinsics(dWidth, dHeight)),
                     Quality = quality,
-                    MeasuredFps = _measuredFps
+                    MeasuredFps = _measuredFps,
+                    ExposureMicroseconds = exposureUs,
+                    Gain = gainLevel
                 };
             }
             finally
@@ -648,6 +651,28 @@ public sealed class RealSenseCameraDevice : ICameraDevice
         Ppy: rs.ppy,
         DistortionModel: rs.model.ToString(),
         Coefficients: rs.coeffs is not null ? (float[])rs.coeffs.Clone() : []);
+
+    /// <summary>
+    /// Actual exposure (µs) and gain of the frame, from the frame metadata, so the empty-scene capture can lock the
+    /// exposure the auto-exposure had chosen. Null when the metadata is not available (e.g. Windows without the
+    /// RealSense metadata registry patch).
+    /// </summary>
+    private static (double? ExposureUs, double? Gain) ReadExposureMetadata(Frame frame)
+    {
+        double? exposure = null, gain = null;
+        try
+        {
+            if (frame.SupportsFrameMetaData(FrameMetadataValue.ActualExposure))
+                exposure = frame.GetFrameMetadata(FrameMetadataValue.ActualExposure);
+            if (frame.SupportsFrameMetaData(FrameMetadataValue.GainLevel))
+                gain = frame.GetFrameMetadata(FrameMetadataValue.GainLevel);
+        }
+        catch
+        {
+            // Metadata is optional.
+        }
+        return (exposure is > 0 ? exposure : null, gain is > 0 ? gain : null);
+    }
 
     private static CameraIntrinsics CreateFallbackIntrinsics(int w, int h) =>
         new(w, h, w * 0.6f, w * 0.6f, w * 0.5f, h * 0.5f, "None", []);

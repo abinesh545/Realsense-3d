@@ -98,6 +98,15 @@ public sealed class AppSettings
     /// <summary>Measurement log folder; empty = %LocalAppData%\DimensioningStudio\MeasurementLog.</summary>
     public string MeasurementLogFolder { get; set; } = string.Empty;
 
+    /// <summary>Lock the camera exposure when the empty scene is captured (recommended for image subtraction).</summary>
+    public bool LockExposureWithEmptyScene { get; set; } = true;
+
+    /// <summary>Reference-box corrections learned per measurement method (Measurement Studio).</summary>
+    public List<Measurement.ReferenceCorrection> ReferenceCorrections { get; set; } = [];
+
+    /// <summary>Apply the learned reference-box corrections to new results.</summary>
+    public bool ApplyReferenceCorrections { get; set; } = true;
+
     public StreamProfileConfig ToStreamProfileConfig() => new(
         ColorWidth: DefaultColorWidth,
         ColorHeight: DefaultColorHeight,
@@ -124,6 +133,12 @@ public sealed class CameraPreference
     public bool AutoExposure { get; set; } = true;
     public double ManualExposureUs { get; set; } = 10000;
     public double ManualGain { get; set; } = 16;
+
+    /// <summary>
+    /// True while the exposure was fixed by "Capture Empty Scene" (so the later captures see the same brightness as the
+    /// empty scene); "Clear" then switches auto exposure back on.
+    /// </summary>
+    public bool ExposureLockedByEmptyScene { get; set; }
 
     public StreamProfileConfig ToStreamProfileConfig() => new(
         ColorWidth: ColorWidth,

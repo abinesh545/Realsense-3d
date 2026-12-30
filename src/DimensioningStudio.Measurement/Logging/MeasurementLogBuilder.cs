@@ -397,3 +397,35 @@ public static class MeasurementLogBuilder
         return new LoggedPointCloud(pts.ToArray(), cols?.ToArray());
     }
 }
+
+/// <summary>Applies a reference-box correction to the logged record of one method.</summary>
+public static class MeasurementLogCorrection
+{
+    public static MeasurementLogDraft Apply(MeasurementLogDraft draft, LoggedMethod method, ReferenceCorrection? correction)
+    {
+        if (correction is null) return draft;
+        foreach (var rec in draft.Entry.Methods.Where(m => m.Method == method))
+        {
+            bool lengthIsLonger = rec.LengthMm >= rec.WidthMm;
+            double sl = lengthIsLonger ? correction.ScaleLength : correction.ScaleWidth;
+            double sw = lengthIsLonger ? correction.ScaleWidth : correction.ScaleLength;
+            double sh = correction.ScaleHeight, sv = sl * sw * sh;
+            string raw = $"Uncorrected {rec.LengthMm:F1} × {rec.WidthMm:F1} × {rec.HeightMm:F1} mm; reference-box correction " +
+                         $"×{sl:F4} / ×{sw:F4} / ×{sh:F4} (box {correction.ReferenceLengthMm:F0} × {correction.ReferenceWidthMm:F0} × {correction.ReferenceHeightMm:F0} mm, {correction.CreatedUtc:yyyy-MM-dd HH:mm} UTC).";
+            rec.LengthMm *= sl;
+            rec.WidthMm *= sw;
+            rec.HeightMm *= sh;
+            rec.BoxVolumeLitres *= sv;
+            rec.EnvelopeVolumeLitres *= sv;
+            rec.OccupiedVolumeLitres *= sv;
+            rec.FootprintAreaM2 *= sl * sw;
+            rec.MainBodyLengthMm *= sl;
+            rec.MainBodyWidthMm *= sw;
+            rec.MainBodyHeightMm *= sh;
+            rec.MainBodyBaseHeightMm *= sh;
+            rec.MainBodyVolumeLitres *= sv;
+            rec.Notes = string.IsNullOrEmpty(rec.Notes) ? raw : $"{rec.Notes} {raw}";
+        }
+        return draft;
+    }
+}

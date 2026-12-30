@@ -179,6 +179,12 @@ public sealed class CapturedFrameSet
     public required CameraIntrinsics DepthIntrinsics { get; init; }
     public required DepthQualityMetrics Quality { get; init; }
     public required double MeasuredFps { get; init; }
+
+    /// <summary>Actual exposure of this frame in µs (frame metadata), when the camera reports it.</summary>
+    public double? ExposureMicroseconds { get; init; }
+
+    /// <summary>Actual gain of this frame (frame metadata), when the camera reports it.</summary>
+    public double? Gain { get; init; }
 }
 
 /// <summary>

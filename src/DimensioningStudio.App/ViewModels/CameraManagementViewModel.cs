@@ -50,6 +50,14 @@ public sealed partial class CameraSlotViewModel : ObservableObject
 
     public CameraDeviceInfo Info { get; private set; }
     public CameraPreference Preference { get; }
+
+    /// <summary>Re-reads the exposure fields from the saved preference (changed by the empty-scene exposure lock).</summary>
+    internal void ReloadExposure()
+    {
+        AutoExposure = Preference.AutoExposure;
+        ManualExposureUs = Preference.ManualExposureUs;
+        ManualGain = Preference.ManualGain;
+    }
     public string SerialNumber => Info.SerialNumber;
     public string DisplayName => Info.DisplayName;
     public string FirmwareVersion => Info.FirmwareVersion;
@@ -212,6 +220,9 @@ public sealed partial class CameraManagementViewModel : ObservableObject, IPageL
         _cameraManager.CameraErrorOccurred += (_, msg) => RunOnUi(() => { StatusBanner = msg; ErrorMessage = msg; });
         _cameraManager.FrameReceived += OnFrameReceived;
         _calibration.ProfilesChanged += (_, _) => RunOnUi(SyncCalibration);
+        // The empty-scene capture locks / unlocks the exposure in the saved preferences: follow it here so a later
+        // "Apply" on this page does not silently undo the lock.
+        _settingsService.SettingsChanged += (_, _) => RunOnUi(() => { foreach (var slot in Slots) slot.ReloadExposure(); });
 
         SyncSlots();
     }
